@@ -17,7 +17,8 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
     private int tick = 40, generation;
     private bool screen, paused, full, closing, measure = true;
 
-    public string LoopbackLabel { get; } = $"LOOPBACK  /  v{typeof(Workspace).Assembly.GetName().Version?.ToString(3)}";
+    private static readonly string Version = typeof(Workspace).Assembly.GetName().Version!.ToString(3);
+    public string LoopbackLabel => (Linked ? "TLS LINK" : "LOOPBACK") + "  /  v" + Version;
     public string Full { get; private set; } = "—";
     public string Sent { get; private set; } = "—";
     public string Savings { get; private set; } = "—";
@@ -141,7 +142,7 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
             desktop.Submit(delivery.Input.Lease.Pixels, frame.Basis == 0);
             LinkStatus = $"TLS · PC 송신   /   Android 표시 확인 {desktop.Accepted}장";
         }
-        else if (peer != null) LinkStatus = "TLS 연결됨   ·   PC 송신 대기";
+        else if (peer != null) LinkStatus = sendFailure ?? "TLS 연결됨   ·   PC 송신 대기";
         delivery.Processing.Stop();
         Left = Scene.Mark(delivery.Input.Lease.Pixels, frame.Regions);
         SourceName = delivery.Input.Source;
@@ -155,7 +156,12 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
         Received = $"프레임  {frame.Sequence:00000}    /    {kind}";
         Status = measure ? "비교용 전체 JPEG 포함   ·   타일 비교부터 수신 화면 갱신까지   ·   외부 전송 없음"
                          : "비교용 전체 JPEG 생략   ·   타일 비교부터 수신 화면 갱신까지   ·   외부 전송 없음";
-        if (desktop?.Enabled == true) Status = "PC → Android 전송 중   ·   위 수치는 PC 내부 루프백 기준";
+        if (desktop?.Enabled == true || mobileStatus != null)
+        {
+            string direction = desktop?.Enabled != true ? "Android → PC" :
+                mobileStatus == null ? "PC → Android" : "PC ↔ Android";
+            Status = direction + " 전송 중   ·   위 수치는 PC 내부 루프백 기준";
+        }
         Refresh();
         return true;
     }

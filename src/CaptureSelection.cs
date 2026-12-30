@@ -93,7 +93,7 @@ internal sealed partial class Workspace
 
     private void ClearImages()
     {
-        desktop?.Enable(false);
+        StopSending();
         suspended = false;
         Left = null;
         receiver.Clear();

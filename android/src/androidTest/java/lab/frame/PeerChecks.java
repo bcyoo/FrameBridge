@@ -36,9 +36,98 @@ final class PeerChecks {
             await(() -> label(R.id.linkState).startsWith("TLS"), 8000, "Reconnect");
             if ("window".equals(options.getString("mode"))) verifyWindow();
             else if ("mobile".equals(options.getString("mode"))) verifyMobile();
+            else if ("duplex".equals(options.getString("mode"))) verifyDuplex(pin);
             else SystemClock.sleep(400);
         } finally {
             test.runOnMainSync(activity::finishAndRemoveTask);
+        }
+    }
+
+    private void step(String name) {
+        Bundle status = new Bundle();
+        status.putString("step", name);
+        test.sendStatus(1, status);
+    }
+
+    private void click(int id) {
+        test.runOnMainSync(() -> activity.findViewById(id).performClick());
+    }
+
+    private void orient(int direction, int orientation) {
+        test.runOnMainSync(() -> activity.setRequestedOrientation(direction));
+        await(() -> activity.getResources().getConfiguration().orientation == orientation, 6000, "Rotation");
+        SystemClock.sleep(850);
+    }
+
+    private void verifyDuplex(String pin) throws Exception {
+        verifyWindow();
+        PeerView view = activity.findViewById(R.id.remote);
+        int original = activity.getRequestedOrientation();
+        AtomicReference<android.app.Dialog> scene = new AtomicReference<>();
+        try {
+            click(R.id.toggle);
+            step("consent");
+            await(() -> label(R.id.toggle).equals(activity.getString(R.string.stop)), 125000, "Manual consent");
+            test.runOnMainSync(() -> {
+                android.app.Dialog dialog = new android.app.Dialog(activity,
+                        android.R.style.Theme_Material_NoActionBar_Fullscreen);
+                scene.set(dialog);
+                dialog.setContentView(new TestCard(activity));
+                dialog.setCancelable(false);
+                dialog.show();
+                dialog.getWindow().setLayout(-1, -1);
+                dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+            orient(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                    android.content.res.Configuration.ORIENTATION_LANDSCAPE);
+            MobileStream sender = activity.sender();
+            if (sender == null || sender.enabled()) throw new AssertionError("Unexpected initial sender");
+            click(R.id.sendMobile);
+            int start = view.deltaCount;
+            await(() -> sender.applied >= 10 && view.deltaCount >= start+6, 10000, "Simultaneous transfer");
+            step("live");
+            int keys = sender.fullCount;
+            orient(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    android.content.res.Configuration.ORIENTATION_PORTRAIT);
+            await(() -> sender.fullCount > keys, 5500, "Portrait base");
+            step("portrait");
+            int reset = sender.fullCount;
+            orient(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                    android.content.res.Configuration.ORIENTATION_LANDSCAPE);
+            await(() -> sender.fullCount > reset, 5500, "Landscape base");
+            step("landscape");
+            click(R.id.sendMobile);
+            int stillReceiving = view.deltaCount, full = sender.fullCount;
+            await(() -> view.deltaCount >= stillReceiving+6, 6500, "Desktop stopped with mobile");
+            click(R.id.sendMobile);
+            await(() -> sender.fullCount > full, 5000, "Mobile restart");
+            int ended = view.stopCount;
+            step("pc-stop");
+            await(() -> view.stopCount > ended, 4000, "Desktop end");
+            int active = sender.applied, resume = view.fullCount;
+            await(() -> sender.applied >= active+8, 5000, "Mobile stopped with desktop");
+            step("pc-start");
+            await(() -> view.fullCount > resume, 5000, "Desktop restart");
+            SystemClock.sleep(700);
+            step("drop");
+            await(() -> label(R.id.connect).equals(activity.getString(R.string.connect)), 7000, "Transport loss");
+            connect(pin);
+            confirm();
+            await(() -> label(R.id.linkState).startsWith("TLS"), 7500, "Fresh approval");
+            MobileStream next = activity.sender();
+            if (next == null || next == sender || next.enabled()) throw new AssertionError("Unsolicited sharing");
+            click(R.id.sendMobile);
+            await(() -> next.applied >= 10 && view.deltaCount >= 5, 9500, "Restart both streams");
+            step("recovered");
+            click(R.id.toggle);
+            await(() -> !next.enabled(), 5500, "Capture stop");
+            SystemClock.sleep(650);
+        } finally {
+            if (label(R.id.toggle).equals(activity.getString(R.string.stop))) click(R.id.toggle);
+            test.runOnMainSync(() -> {
+                if (scene.get() != null) scene.get().dismiss();
+                activity.setRequestedOrientation(original);
+            });
         }
     }
 

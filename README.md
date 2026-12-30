@@ -1,12 +1,26 @@
 # FrameBridge
 
-**화면의 일부만 바뀌었을 때, 얼마나 적게 보내도 같은 장면을 볼 수 있을까?**
+**Windows와 Android에서 서로의 화면을 실시간으로 확인합니다.**
 
-Windows에서는 원본과 수신 화면을 나란히 비교합니다. 왼쪽 노란 선은 이번에 보낸 영역이고, 오른쪽은 로컬 TCP로 받은 JPEG를 WPF에서 복원한 결과입니다. Android에서는 실제 화면에서 바뀐 영역을 기기 안에서 확인합니다.
+한 연결에서 두 방향의 화면을 주고받습니다. 수신자가 표시한 화면을 기준으로 바뀐 영역만 JPEG로 압축합니다. 한쪽 송신을 멈춰도 다른 쪽 전송은 계속됩니다.
 
-[개발 명세서](docs/specification.md) · [버전별 체크리스트](docs/checklist.md) · [동작 원리와 검증 결과](docs/design.md) · [변경 이력](CHANGELOG.md)
+[**실기기 시험 보고서**](docs/device-report.md) · [구현 구조](docs/design.md) · [개발 명세](docs/specification.md) · [체크리스트](docs/checklist.md) · [변경 이력](CHANGELOG.md)
 
-![합성 파형에서 전송한 영역을 왼쪽에 강조하고 전체 전송량과 실제 전송량, 수신 결과를 비교하는 Windows 화면](docs/preview.png)
+| Windows → Android | Android → Windows |
+| --- | --- |
+| ![태블릿에 표시한 Windows 시험 창](docs/windows-to-android.png) | ![WPF에 표시한 Android 시험 카드](docs/android-to-windows.png) |
+| WGC로 캡처한 파형을 태블릿의 OpenGL ES로 표시 | MediaProjection으로 캡처한 막대를 PC의 WPF로 표시 |
+
+Android 16 태블릿 한 대와 PC를 USB로 연결해 두 방향의 표시 결과를 확인했습니다. 가로·세로 전환과 방향별 중지·재개를 시험하고, TLS 연결을 끊은 뒤 다시 승인해 두 화면을 복구했습니다.
+
+## 기기 연결
+
+1. Windows에서 **USB · 로컬 → 연결 대기**를 누릅니다. USB 디버깅을 허용한 기기 한 대에 `adb -d reverse --no-rebind tcp:47258 tcp:47258`을 설정합니다.
+2. Android의 기본 주소 127.0.0.1 옆에 PC의 16자리 코드를 입력하고 **연결**을 누릅니다. 양쪽 확인 번호 6자리가 같을 때만 PC에서 승인합니다.
+3. 보낼 방향의 송신 버튼을 켭니다. 동시에 보려면 두 기기에서 각각 시작합니다. 연결을 종료하면 두 송신이 모두 멈춥니다. 로컬 캡처도 따로 중지하세요.
+4. USB 매핑은 `adb -d reverse --remove tcp:47258`로 지웁니다. 재접속할 때마다 다시 승인합니다.
+
+Wi-Fi에서는 Windows에서 같은 사설망의 IPv4 주소를 선택하고 Android에서 직접 입력하거나 **찾기**로 조회합니다. TCP 47258은 TLS 세션에, UDP 47258은 선택적 탐색에 사용합니다. 공개망으로 포트를 노출하지 마세요. Wi-Fi 경로는 별도 실기기 검증이 남아 있습니다.
 
 ## Android → Windows
 
@@ -16,13 +30,11 @@ Windows에서는 원본과 수신 화면을 나란히 비교합니다. 왼쪽 �
 
 기기 연결을 승인한 다음 Windows에서 **PC 송신**을 누릅니다. 처음에는 합성 파형을 보냅니다. 실제 창을 보낼 때는 먼저 대상을 선택해 캡처를 시작하고 송신을 켭니다. Android가 JPEG를 복원하고 OpenGL ES 텍스처에 반영한 뒤 승인한 프레임을 다음 비교 기준으로 사용합니다.
 
-![Windows 시험 창을 Android 기기에서 복원한 실제 OpenGL ES 출력](docs/windows-to-android.png)
+### Windows 단독 실행
 
-## 기기 연결
+기기 연결 없이 실행하면 왼쪽에 원본과 변경 영역이, 오른쪽에 로컬 TCP로 복원한 화면이 나타납니다. Android에서 송신을 시작하면 오른쪽만 태블릿 수신 화면으로 전환됩니다.
 
-Windows에서 **USB · 로컬 → 연결 대기**를 누릅니다. USB 디버깅을 허용한 기기 한 대에 `adb -d reverse tcp:47258 tcp:47258`을 설정하고 Android의 기본 주소 127.0.0.1 옆에 PC의 16자리 코드를 입력합니다. 연결 요청 후 양쪽 확인 번호 6자리가 같을 때만 PC에서 승인합니다. 종료 후 `adb -d reverse --remove tcp:47258`로 매핑을 지웁니다.
-
-Wi-Fi에서는 Windows 주소 목록에서 같은 사설망의 IPv4 주소를 선택합니다. Android에 직접 입력하거나 **찾기**로 후보를 조회합니다. TCP 47258은 세션에, UDP 47258은 선택적 탐색에 사용합니다. 공개망으로 포트를 노출하지 마세요. 세션은 TLS 1.2 이상이며 재접속할 때 다시 승인합니다.
+![Windows 단독 실행. 노란 선으로 표시한 변경 영역과 수신 화면, 전송량 비교](docs/preview.png)
 
 ## Android 실시간 화면 캡처
 
@@ -86,9 +98,9 @@ pwsh -File ./build.ps1 -Check -Run
 3. **캡처 대상**에서 모니터 또는 창을 선택합니다. 새로 열린 창이 보이지 않으면 **새로고침**을 누릅니다. 원하는 **방식**을 선택하고 **캡처 시작**을 누릅니다.
 4. 같은 모니터에서 방식을 바꾸면 자동으로 다시 연결합니다. 대상을 바꾸면 캡처가 종료됩니다. 새 대상을 확인한 뒤 다시 시작합니다. **캡처 종료**는 이전 이미지를 지우고 합성 입력으로 돌아갑니다.
 
-모니터 전체를 공유할 때는 FrameBridge 창도 포함될 수 있습니다. 다른 모니터에 앱을 두거나 필요한 창 하나만 선택하세요.
+모니터 송신 시 [미리보기 창의 캡처 제외](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)를 요청합니다. 설정이 실패하면 송신을 시작하지 않습니다. 알림과 다른 프로그램이 전달될 수 있으므로 필요한 창 하나만 선택하는 편이 안전합니다. 대상이나 설정 변경으로 송신이 멈추면 화면을 확인한 뒤 다시 켜세요.
 
-[Windows 배포 파일과 버전 목록](https://github.com/bcyoo/FrameBridge/releases) · ZIP은 압축을 풀고 같은 폴더의 `FrameBridge.exe`를 실행합니다. [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)과 [Visual C++ x64 런타임](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)이 필요합니다. v0.4.0은 main 브랜치의 소스로 빌드합니다. 이전 ZIP은 해당 태그의 기능만 제공합니다.
+[Windows 배포 파일과 버전 목록](https://github.com/bcyoo/FrameBridge/releases) · ZIP은 압축을 풀고 같은 폴더의 `FrameBridge.exe`를 실행합니다. [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)과 [Visual C++ x64 런타임](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)이 필요합니다. v0.8.0은 main 브랜치의 소스로 빌드합니다. 이전 ZIP은 해당 태그의 기능만 제공합니다.
 
 ## 전송량 비교
 
@@ -100,8 +112,9 @@ pwsh -File ./build.ps1 -Check -Run
 | v0.2.0 · C++ JPEG | 2,824,814 B | 679,224 B | 76.0% |
 | v0.3.0 · C++ JPEG | 2,824,814 B | 679,224 B | 76.0% |
 | v0.4.0 · Windows 회귀 시험 | 2,824,814 B | 679,224 B | 76.0% |
+| v0.8.0 · Windows 회귀 시험 | 2,824,814 B | 679,224 B | 76.0% |
 
-절감률은 **같은 입력에서 전체 전송과 부분 전송을 비교한 값**입니다. 화면과 렌더링 환경에 따라 달라집니다. 앱 상단은 한 프레임 기준이며 처리 시간에는 타일 비교, 압축, 로컬 전송, 복원과 수신 화면 갱신이 포함됩니다.
+절감률은 **PC 내부 합성 입력 60장**에서 전체 전송과 부분 전송을 비교한 값입니다. 기기 연결용 헤더와 TLS 트래픽은 제외했습니다. 앱 상단은 한 프레임 기준이며 처리 시간에는 타일 비교, 압축, 로컬 전송, 복원과 수신 화면 갱신이 포함됩니다.
 
 ## 검증
 

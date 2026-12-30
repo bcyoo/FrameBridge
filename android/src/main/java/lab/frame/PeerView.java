@@ -18,7 +18,7 @@ import static android.opengl.GLES20.*;
 public final class PeerView extends GLSurfaceView implements GLSurfaceView.Renderer {
     interface Probe { void drawn(int x, int y, int w, int h, boolean full); }
     volatile Probe probe;
-    volatile int fullCount, deltaCount;
+    volatile int fullCount, deltaCount, stopCount;
     private volatile boolean ready;
     private volatile PeerLink current;
     private volatile int last, generation;
@@ -53,7 +53,7 @@ public final class PeerView extends GLSurfaceView implements GLSurfaceView.Rende
     void bind(PeerLink link) {
         current = link;
         generation = last = ended = 0;
-        fullCount = deltaCount = 0;
+        fullCount = deltaCount = stopCount = 0;
         clear();
         if (link != null && ready) link.control(PeerLink.KEY, PeerLink.DESKTOP, 0, 0);
     }
@@ -70,6 +70,7 @@ public final class PeerView extends GLSurfaceView implements GLSurfaceView.Rende
         ended = generation = epoch;
         last = 0;
         clear();
+        stopCount++;
     }
 
     void accept(PeerLink link, int epoch, int seq, TileDecoder decoder, byte[] data, int size) throws IOException {

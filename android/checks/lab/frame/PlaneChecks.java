@@ -19,6 +19,38 @@ final class PlaneChecks {
         for (int pixel : new int[]{4, 5, 8}) {
             for (int extra : new int[]{0, 1, 28}) roundTrip(pixel, extra);
         }
+        transmission();
+    }
+
+    private static void transmission() {
+        final int w = 768, h = 432;
+        ByteBuffer source = ByteBuffer.allocateDirect(w*h*4);
+        ByteBuffer stage = ByteBuffer.allocateDirect(w*h*4);
+        ByteBuffer out = ByteBuffer.allocateDirect(4194308).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int i=0; i<w*h; ++i) source.putInt(i*4, 0xf3131aff);
+        try (NativeFrameBridge engine = new NativeFrameBridge(w,h)) {
+            reject(() -> engine.prepare(source,w,h,stage,ByteBuffer.allocateDirect(16),1,0));
+            reject(() -> engine.prepare(source,w,h,stage,out,2,2));
+            int length = engine.prepare(source,w,h,stage,out,1,0);
+            require(length > 36 && out.getInt(0) == length-4 && out.getInt(8) == 0 && out.getInt(12) == 1);
+            require(NativeFrameBridge.decode(out,36,length-36,stage,0,w,h));
+            require((stage.get(0)&255)>210 && (stage.get(2)&255)<60);
+            require(!NativeFrameBridge.decode(out,36,length-36,stage,0,w-1,h));
+            engine.complete(false);
+            engine.prepare(source,w,h,stage,out,2,0);
+            require(out.getInt(8) == 0);
+            engine.complete(true);
+            source.putInt(w*h*4-4, 0x080afaff);
+            engine.prepare(source,w,h,stage,out,3,2);
+            require(out.getInt(8) == 2 && out.getInt(12) == 1);
+            require(out.getInt(16) == w-32 && out.getInt(20) == h-16);
+            engine.complete(true);
+            require(engine.prepare(source,w,h,stage,out,4,3) == 16);
+            engine.complete(true);
+            engine.prepare(source,240,432,stage,out,5,0);
+            require(stage.get(0) == 0 && (stage.get(w*2+2)&255)>210);
+            engine.complete(true);
+        }
     }
 
     private static void roundTrip(int pixel, int extra) {

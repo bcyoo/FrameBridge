@@ -15,6 +15,9 @@ internal static class Program
     [DllImport("user32")]
     private static extern bool SetProcessDpiAwarenessContext(nint context);
 
+    [DllImport("user32")]
+    private static extern bool SetWindowDisplayAffinity(nint window, uint affinity);
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -38,7 +41,7 @@ internal static class Program
                     app.Shutdown(0);
                     return;
                 }
-                if (args is ["--device-check"] or ["--device-check", "window" or "mobile"])
+                if (args is ["--device-check"] or ["--device-check", "window" or "mobile" or "duplex"])
                 {
                     await DeviceCheck.Run(args.Length == 2 ? args[1] : "pair");
                     app.Shutdown(0);
@@ -91,6 +94,8 @@ internal static class Program
                     };
                     window.SourceInitialized += (_, _) =>
                     {
+                        var handle = new WindowInteropHelper(window).Handle;
+                        model.ExcludePreview = enabled => SetWindowDisplayAffinity(handle, enabled ? 0x11u : 0u);
                         HwndSource.FromHwnd(new WindowInteropHelper(window).Handle)?.AddHook(
                             (nint hwnd, int msg, nint w, nint l, ref bool handled) =>
                             {

@@ -40,5 +40,6 @@ public final class BridgeChecks {
         System.out.println("PASS  Host JNI offset, limit, padding, close");
         PlaneChecks.run();
         System.out.println("PASS  RGBA pixel spacing, tail, channels, alias protection and history");
+        System.out.println("PASS  Mobile JPEG channels, ticket rollback, edge delta, empty frame and aspect fit");
     }
 }

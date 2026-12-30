@@ -11,6 +11,9 @@ internal sealed partial class Workspace
     private DesktopStream? desktop;
     private MobileReceiver? mobile;
     private string? mobileStatus;
+    internal Func<bool, bool>? ExcludePreview { get; set; }
+    private bool excluded;
+    private string? sendFailure;
     public string PanelSource => mobileStatus == null ? "LOCAL TCP   /   JPEG   →   WriteableBitmap" : "ANDROID   /   TLS   →   WriteableBitmap";
     public string PanelInfo => mobileStatus ?? Received;
     public string SendLabel => desktop?.Enabled == true ? "송신 중지" : "PC 송신";
@@ -41,7 +44,33 @@ internal sealed partial class Workspace
         });
         Allow = ActionCommand(() => Decide(true));
         Deny = ActionCommand(() => Decide(false));
-        SendPc = ActionCommand(() => desktop?.Enable(!desktop.Enabled));
+        SendPc = ActionCommand(() =>
+        {
+            if (desktop == null || closing) return;
+            if (desktop.Enabled) { StopSending(); return; }
+            if (screen && selected is { IsWindow: false })
+            {
+                if (ExcludePreview?.Invoke(true) != true)
+                {
+                    LinkStatus = sendFailure = "미리보기 제외 실패 · 모니터 대신 창을 선택하세요.";
+                    return;
+                }
+                excluded = true;
+                // Discard in-flight captures from before the affinity change.
+                generation++;
+                worker?.Reset();
+            }
+            sendFailure = null;
+            desktop.Enable(true);
+        });
+    }
+
+    private void StopSending()
+    {
+        desktop?.Enable(false);
+        if (excluded) ExcludePreview?.Invoke(false);
+        excluded = false;
+        sendFailure = null;
     }
 
     private void Decide(bool accept)
@@ -95,6 +124,7 @@ internal sealed partial class Workspace
                 var previous = await dispatcher.InvokeAsync(() =>
                 {
                     Decide(false);
+                    StopSending();
                     peer = null;
                     mobile?.Display.Clear();
                     mobile = null;

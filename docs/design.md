@@ -1,8 +1,36 @@
-# FrameBridge v0.3 구현과 시험 조건
+# FrameBridge v0.8 구현과 시험 조건
 
 [개발 명세서](specification.md) · [버전별 체크리스트](checklist.md) · [README](../README.md)
 
-## 한 장을 표시하기까지
+## 한 세션에서 두 방향으로 전송하기
+
+```mermaid
+flowchart TB
+  subgraph first["Windows → Android"]
+    PC["선택한 창 또는 모니터"] --> D["DesktopStream · 최신 원본"]
+    D --> J["C++ 타일 비교와 JPEG"]
+    J -->|TLS 방향 1| GL["TileDecoder · OpenGL ES"]
+    GL -->|ACK 또는 전체 요청| D
+  end
+  subgraph second["Android → Windows"]
+    A["MediaProjection · ImageReader"] --> M["JNI 행 정리 · MobileStream"]
+    M --> F["비율 유지 · C++ 타일 비교와 JPEG"]
+    F -->|TLS 방향 2| W["MobileReceiver · WPF Dispatcher"]
+    W -->|ACK 또는 전체 요청| M
+  end
+```
+
+**연결과 동의**　[Workspace](../src/Peer/Pairing.cs)의 명령이 [PeerServer](../src/Peer/PeerServer.cs)를 열면 [PeerLink](../android/src/main/java/lab/frame/PeerLink.java)가 PC의 임시 인증서 지문 앞 16자리를 확인한다. 사용자가 양쪽 확인 번호를 대조하고 PC에서 승인한다. 연결 자체로 화면을 공유하지 않는다. 송신은 각각 켠다.
+
+**통신**　한 TCP 연결에 TLS 1.2 이상을 사용한다. 처음에 28바이트로 규격을 대조한다. 승인 후에는 [PeerSession](../src/Peer/PeerSession.cs)이 메시지마다 28바이트 헤더를 읽는다. 종류·세션 번호·방향·세대·순번·페이로드 길이 순서다. 세션 번호는 64비트, 나머지는 32비트로 big-endian이다. 송신 시 헤더와 본문 사이에 다른 메시지가 끼지 않도록 직렬화한다. 두 방향은 네트워크 연결 하나를 공유하므로 지연과 대역폭의 영향도 공유한다.
+
+**Windows → Android**　[DesktopStream](../src/Peer/DesktopStream.cs)은 캡처 원본의 사본을 한 장만 대기시킨다. Android의 [TileDecoder](../android/src/main/java/lab/frame/TileDecoder.java)가 영역과 기준을 검사한다. [PeerView](../android/src/main/java/lab/frame/PeerView.java)는 GL 스레드에서 텍스처의 변경 영역을 갱신하고 그리기 호출이 성공하면 ACK를 보낸다. 표면을 재생성하면 전체 프레임을 요청한다.
+
+**Android → Windows**　[PreviewActivity](../android/src/main/java/lab/frame/PreviewActivity.java)에서 동의를 받아 포그라운드 서비스를 시작한다. 같은 프로세스의 Binder로 [ProjectionSession](../android/src/main/java/lab/frame/ProjectionSession.java)에 송신 대상을 연결한다. Image를 반환한 뒤에 앱이 소유한 RGBA를 [MobileStream](../android/src/main/java/lab/frame/MobileStream.java)에 복사한다. [C++](../native/mobile.h)에서 비율을 맞추고 BGRA로 변환한다. PC의 [MobileReceiver](../src/Peer/MobileReceiver.cs)는 디코딩을 마친 뒤 Dispatcher에서 수신용 WriteableBitmap을 갱신해야 ACK를 보낸다.
+
+**복구**　각 송신자는 수신 확인을 기다리는 후보 한 장과 대기 원본 한 장만 유지한다. 기다리는 동안 새 원본은 대기분만 교체한다. END는 해당 방향의 기준을 폐기한다. 세대가 지난 결과는 무시하며, 기준 불일치는 KEY로 전체 화면을 요청한다. 세션 종료 후 자동 송신하지 않는다. [실기기 검증](device-report.md)과 [합성 회귀 시험](../src/Peer/PeerChecks.cs)에서 각각 확인한다.
+
+## PC 내부에서 한 장을 표시하기까지
 
 | 순서 | 코드 | 처리 |
 | --- | --- | --- |
@@ -35,7 +63,7 @@
 
 ## 형식과 메모리
 
-정수는 little-endian int32다. 길이 필드 다음에 본문이 이어진다. 이 형식은 루프백 비교용이며 인터넷에 노출할 수 있는 원격 접속 규격은 아니다.
+JPEG 패킷 내부의 정수는 little-endian int32다. 길이 필드 다음에 본문이 이어진다. 루프백과 TLS의 DATA 메시지 안에서 같은 형식을 사용한다.
 
 | 위치 | 값 |
 | --- | --- |
@@ -67,12 +95,13 @@ dotnet out/FrameBridge.dll --record-demo signal.mp4
 | 검사 | 조건 | 로컬 실행 결과 |
 | --- | --- | --- |
 | [네이티브](../native/tests.cpp) | 부분 타일, 패딩, 동시 종료, 두 버퍼 할당 실패 주입, 활성 티켓, JPEG 출력 경계 | 매 실행 1,000회 수명 반복 및 경계 시험 통과 |
-| [WPF·TCP](../src/Checks.cs) | 화면 60장, 중복과 누락, 잘린 패킷, 잘못된 JPEG, 취소, 큐 교체, 명령 전환 | 43개 검사 통과 |
+| [WPF·TCP](../src/Checks.cs) | 합성 화면 60장, 순번과 복구, 취소, 큐 교체, 명령 전환, TLS, 방향별 수신 확인 | 53개 검사 통과 |
 | [실제 Windows 화면](windows-capture.md) | `-LiveCheck`로 모니터 3대와 테스트 창에서 수신 색상·수명 대조 | v0.3에서 모니터 9개 조합, 창 크기 변경과 최소화·복원·종료 통과 |
 | [C++/CLI](../interop/Check.cs) | 배열 고정, 패딩 무시, 스캔과 해제 동시 요청 | 통과 |
 | [Windows 호스트 JVM](../android/checks/lab/frame/BridgeChecks.java) | 직접 버퍼 offset·limit, 마지막 행, 픽셀 간격, 겹친 출력과 해제 후 호출 | 통과 |
 | Android | SDK 35, NDK 27.3.13750724, CMake 3.22.1, Gradle 8.10.2, JDK 17 | 두 ABI의 디버그 APK 패키징 확인 |
 | [Android 실기기](android-capture.md) | Android 16 arm64 태블릿에서 합성·실제 입력을 별도 시험 | 색상 패턴 96장, 잘못된 크기 8장, 공유 취소·회전·종료 확인 |
+| [양방향 실기기](device-report.md) | 전용 창과 시험 카드, USB, 가로·세로 회전 | 한 방향만 중지·재시작, 연결을 끊고 새로 승인해 양쪽 복구 |
 | FFmpeg · ffprobe | H.264 768×432, 20fps와 무음 AAC 48kHz 스테레오 | 6초·120프레임, 기존 파일 덮어쓰기 거절 |
 
 **수동 확인이 남은 범위** · 실제 Windows GPU 장애와 물리 디스플레이 회전, 케이블 분리, 배율 변경은 별도 환경에서 검증한다. Android 13 이하의 회전 경로와 장시간 부하 시험도 남아 있다. 여기에는 실기기 양방향 성능 결과가 포함되지 않는다.
