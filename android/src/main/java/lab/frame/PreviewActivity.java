@@ -1,11 +1,165 @@
 package lab.frame;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.TextView;
 
-public final class PreviewActivity extends Activity {
+/** Only a button press can lead to Android's projection consent dialog. */
+public final class PreviewActivity extends Activity implements CaptureService.Listener,
+        ServiceConnection, SurfaceHolder.Callback {
+    private static final int NOTICES = 1, PROJECTION = 2;
+    private CaptureService.LocalBinder service;
+    private boolean bound, active, requesting;
+    private int idleMessage = R.string.ready;
+    private SurfaceView screen;
+    private TileSurface sample;
+    private TextView mode, metrics, stride, status;
+    private Button toggle;
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        setContentView(new TileSurface(this));
+        setContentView(R.layout.preview);
+        if (state != null) requesting = state.getBoolean("requesting");
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            findViewById(R.id.root).setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return insets;
+            });
+        }
+        sample = findViewById(R.id.sample);
+        screen = findViewById(R.id.screen);
+        // Keep this preview out of its own input, including in full-display sharing.
+        screen.setSecure(true);
+        screen.getHolder().addCallback(this);
+        mode = findViewById(R.id.mode);
+        metrics = findViewById(R.id.metrics);
+        stride = findViewById(R.id.stride);
+        status = findViewById(R.id.status);
+        toggle = findViewById(R.id.toggle);
+        toggle.setOnClickListener(v -> {
+            if (service == null || requesting) return;
+            if (active) {
+                service.stop();
+                return;
+            }
+            requesting = true;
+            changed(false, R.string.permission, null);
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTICES);
+            } else askForScreen();
+        });
+        changed(false, idleMessage, null);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("requesting", requesting);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        bound = bindService(new Intent(this, CaptureService.class), this, BIND_AUTO_CREATE);
+        if (!bound) changed(false, R.string.capture_failed, null);
+    }
+
+    @Override protected void onStop() {
+        if (service != null) service.detach(this);
+        service = null;
+        toggle.setEnabled(false);
+        if (bound) unbindService(this);
+        bound = false;
+        super.onStop();
+    }
+
+    @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+        service = (CaptureService.LocalBinder)binder;
+        service.attach(this);
+        if (screen.getHolder().getSurface().isValid()) service.surface(this, screen.getHolder());
+    }
+
+    @Override public void onServiceDisconnected(ComponentName name) {
+        service = null;
+        changed(false, R.string.system_stop, null);
+    }
+
+    @Override public void surfaceCreated(SurfaceHolder holder) {
+        if (service != null) service.surface(this, holder);
+    }
+    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        if (service != null) service.surface(this, holder);
+    }
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        if (service != null) service.surface(this, null);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        // Notification visibility is optional. It is never a grant to capture the display.
+        if (code == NOTICES && requesting) askForScreen();
+    }
+
+    private void askForScreen() {
+        try {
+            startActivityForResult(getSystemService(MediaProjectionManager.class)
+                    .createScreenCaptureIntent(), PROJECTION);
+        } catch (RuntimeException failure) {
+            requesting = false;
+            changed(false, R.string.capture_failed, null);
+        }
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != PROJECTION || !requesting) return;
+        requesting = false;
+        if (result != RESULT_OK || data == null) {
+            changed(false, R.string.denied, null);
+            return;
+        }
+        try {
+            toggle.setEnabled(false);
+            startForegroundService(new Intent(this, CaptureService.class).setAction(CaptureService.START)
+                    .putExtra(CaptureService.GRANT, data));
+        } catch (RuntimeException failure) {
+            changed(false, R.string.capture_failed, null);
+        }
+    }
+
+    @Override public void changed(boolean running, int message, ProjectionSession.Stats info) {
+        active = running;
+        if (running) idleMessage = R.string.ready;
+        else if (message != R.string.ready) idleMessage = message;
+        toggle.setEnabled(!requesting && service != null);
+        toggle.setText(active ? R.string.stop : R.string.start);
+        toggle.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                active ? 0xffffc663 : 0xff59e4bf));
+        mode.setText(active ? R.string.capturing : R.string.sample);
+        status.setText(requesting ? R.string.permission : active ? message : idleMessage);
+        screen.setVisibility(active ? View.VISIBLE : View.GONE);
+        sample.setVisibility(active ? View.GONE : View.VISIBLE);
+        if (info == null) {
+            metrics.setText(active ? "MediaProjection" : getString(R.string.sample_stats));
+            stride.setText(active ? "ImageReader  ·  RGBA" : getString(R.string.strides, 2076, 4));
+        } else {
+            metrics.setText(getString(R.string.stats, info.width, info.height, info.frames, info.regions));
+            stride.setText(getString(R.string.strides, info.row, info.pixel));
+        }
     }
 }

@@ -7,11 +7,13 @@ android {
         applicationId 'lab.frame.simulator'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName "0.2.0"
+        versionCode 4
+        versionName "0.4.0"
+        testInstrumentationRunner 'lab.frame.DeviceChecks'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
         externalNativeBuild { cmake { cppFlags '-std=c++20' } }
     }
     sourceSets.main.assets.srcDir('../third-party')
+    sourceSets.androidTest.java.srcDir('checks')
     externalNativeBuild { cmake { path file('../native/CMakeLists.txt'); version '3.22.1' } }
 }

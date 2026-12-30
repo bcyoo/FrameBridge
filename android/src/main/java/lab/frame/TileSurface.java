@@ -3,6 +3,7 @@ package lab.frame;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.util.AttributeSet;
 import android.view.View;
 import java.nio.ByteBuffer;
 import java.util.Locale;
@@ -17,10 +18,15 @@ public final class TileSurface extends View {
     private NativeFrameBridge bridge;
     private boolean running=true;
 
-    public TileSurface(Context context) {
-        super(context);
-        setContentDescription("Padded frame test. Tap to pause or resume.");
-        setOnClickListener(v->{running=!running; invalidate();});
+    public TileSurface(Context context) { this(context, null); }
+    public TileSurface(Context context, AttributeSet attrs) {
+        super(context, attrs);
+        setContentDescription(context.getString(R.string.demo_play));
+        setOnClickListener(v -> {
+            running = !running;
+            setContentDescription(context.getString(running ? R.string.demo_play : R.string.demo_pause));
+            invalidate();
+        });
     }
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -34,7 +40,7 @@ public final class TileSurface extends View {
     }
     @Override protected void onDraw(Canvas canvas) {
         canvas.drawColor(0xff0c131c);
-        if(bridge==null) return;
+        if(bridge==null || !isShown()) return;
         int before=cursor;
         if(running) cursor=(cursor+5)%WIDTH;
         for(int row=48;row<240;++row) {
@@ -50,7 +56,7 @@ public final class TileSurface extends View {
         canvas.scale(scale,scale);
         ink.setTextSize(26);
         ink.setColor(0xfff2fcff);
-        canvas.drawText("FrameBridge    /    JNI",0,-46,ink);
+        canvas.drawText("JNI    /    Tile comparison",0,-46,ink);
         ink.setTextSize(16);
         ink.setColor(0xffa8bed2);
         canvas.drawText("Row stride 2076 B    ·    Pixel data 2048 B",0,-16,ink);

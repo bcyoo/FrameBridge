@@ -1,5 +1,14 @@
 # 변경 이력
 
+## v0.4.0
+
+- [Android 로컬 미리보기](docs/android-capture.md) 추가. 합성 입력과 탭 재생·정지는 유지
+- 사용자 동의 후 MediaProjection 포그라운드 서비스 실행. 세션당 VirtualDisplay 하나를 유지하고 화면 크기에 맞춰 Surface 교체
+- JNI에서 RowStride·PixelStride·버퍼 범위와 겹침 검사. 마지막 행 패딩 없이도 복사하고 이미지 반환 뒤에 앱 소유 픽셀 사용
+- 화면 회전 시 전체 프레임으로 시작하고 보호된 SurfaceView에 변경 타일 표시. 정지 화면에서도 마지막 통계 갱신
+- 호스트 JVM과 실기기에서 같은 버퍼 경계 시험 실행. Android 전용 검사 APK에 색상, 이미지 반환, 통계, 합성 화면 회귀 검사 추가
+- 앱 ID와 WPF 루프백 패킷 형식 유지. Android의 기기 간 전송과 입력 제어는 포함하지 않음
+
 ## v0.3.0
 
 - 모니터·창 선택 및 새로고침, WPF에서 캡처 방식 전환

@@ -17,6 +17,7 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
     private int tick = 40, generation;
     private bool screen, paused, full, closing, measure = true;
 
+    public string LoopbackLabel { get; } = $"LOOPBACK  /  v{typeof(Workspace).Assembly.GetName().Version?.ToString(3)}";
     public string Full { get; private set; } = "—";
     public string Sent { get; private set; } = "—";
     public string Savings { get; private set; } = "—";

@@ -20,7 +20,7 @@
 - [x] WPF 명령과 Dispatcher 갱신, 합성 미리보기·데모 내보내기
 - [x] C++/CLI 동시 종료 재시험, Android JNI 경계와 두 ABI 빌드
 - [x] 모의 입력으로 DXGI 대기와 장치 손실, GDI 전환 및 첫 전체 복원 확인
-- [ ] Android 실기기에서 합성 화면의 탭, 재생, 회전과 종료 후 재실행 확인
+- [x] v0.4에서 Android 실기기 합성 화면의 탭, 재생, 회전과 종료 후 재실행 확인
 - [x] v0.3에서 주 화면 DXGI·GDI 캡처와 오류 주입 후 DXGI 재생성 확인. 자동 대체 순서는 모의 시험으로 검증
 
 ## v0.3 · Windows 캡처
@@ -38,8 +38,15 @@
 
 ## v0.4 · Android 캡처
 
-- [ ] 매 세션 동의와 서비스 알림, 시스템 중지·권한 거절·화면 회전 검증
-- [ ] ImageReader의 RowStride와 PixelStride, 이미지 반환, JNI 수명과 색상 순서 실기기 검증
+[캡처 경로와 실기기 시험](android-capture.md) · [JVM 및 ART 공통 검사](../android/checks/lab/frame/PlaneChecks.java) · [실기기 검사 APK](../android/src/androidTest/java/lab/frame/DeviceChecks.java)
+
+- [x] Android 16 arm64 태블릿에서 사용자 동의 후에만 실제 캡처 시작. 취소 시 대기 유지, 재시작 시 새 동의 확인
+- [x] 포그라운드 서비스와 중지 동작이 있는 알림 등록. 시스템 공유 중지와 앱 중지 시 세션 종료 및 합성 화면 복귀
+- [x] 기존 VirtualDisplay에서 1280×800 ↔ 800×1280으로 전환. 크기 변경 후 새 비교 기준의 첫 장은 전체 프레임
+- [x] 실제 ImageReader에 색상 패턴 96장 입력. RowStride 576·320, PixelStride 4에서 RGB 순서와 마지막 픽셀 확인
+- [x] 합성 DirectByteBuffer로 9개 레이아웃과 짧은 입력, 별칭, 해제 후 호출 검증. 크기 불일치 8회 연속 이미지 반환
+- [x] 통계 연속 갱신, 마지막 통계 반영, 세대 전환 시 이전 갱신 취소 검사
+- [ ] 추가 환경 · Android 13 이하 회전, 다른 제조사, 단일 앱 선택과 알림 버튼을 통한 직접 중지
 
 ## v0.5 · 승인된 기기 연결
 

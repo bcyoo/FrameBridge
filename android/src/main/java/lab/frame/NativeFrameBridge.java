@@ -11,6 +11,9 @@ final class NativeFrameBridge implements AutoCloseable {
     private static native long create(int width, int height);
     private static native int regions(long handle, ByteBuffer buffer, int offset, int length,
                                       int stride, int[] boxes);
+    private static native int rgba(long handle, ByteBuffer source, int offset, int length,
+                                   int rowStride, int pixelStride, ByteBuffer packed,
+                                   int outputOffset, int outputLength, int[] boxes);
     private static native void release(long handle);
 
     NativeFrameBridge(int width, int height) {
@@ -24,6 +27,19 @@ final class NativeFrameBridge implements AutoCloseable {
             throw new IllegalArgumentException("Expected direct pixels and space for 64 regions");
         int count = regions(history, input, input.position(), input.remaining(), stride, boxes);
         if (count < 0) throw new IllegalArgumentException("Invalid frame layout (" + count + ")");
+        return count;
+    }
+
+    /** Copies visible RGBA bytes into caller-owned storage. No Image plane escapes this call. */
+    synchronized int scanRgba(ByteBuffer input, int rowStride, int pixelStride,
+                              ByteBuffer packed, int[] boxes) {
+        if (history == 0) throw new IllegalStateException("Frame bridge closed");
+        if (!Objects.requireNonNull(input).isDirect() || !Objects.requireNonNull(packed).isDirect()
+                || packed.isReadOnly() || Objects.requireNonNull(boxes).length < 256)
+            throw new IllegalArgumentException("Expected direct input, writable output and 64 regions");
+        int count = rgba(history, input, input.position(), input.remaining(), rowStride, pixelStride,
+                         packed, packed.position(), packed.remaining(), boxes);
+        if (count < 0) throw new IllegalArgumentException("Invalid RGBA layout (" + count + ")");
         return count;
     }
 

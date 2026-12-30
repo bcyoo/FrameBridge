@@ -38,5 +38,7 @@ public final class BridgeChecks {
             throw new AssertionError("Scan after close");
         } catch (IllegalStateException expected) { }
         System.out.println("PASS  Host JNI offset, limit, padding, close");
+        PlaneChecks.run();
+        System.out.println("PASS  RGBA pixel spacing, tail, channels, alias protection and history");
     }
 }

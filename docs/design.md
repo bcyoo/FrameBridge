@@ -51,8 +51,8 @@ Windows의 768×432 입력 한 장은 1,327,104바이트다. 원본 풀 세 장,
 ## 플랫폼별 경계
 
 - **Windows** · WPF는 C ABI와 SafeHandle로 호출한다. [C++/CLI](../interop/wrapper/Bridge.cpp)는 같은 비교 엔진을 호출하는 별도 호환 시험이다.
-- **Android** · [PreviewActivity](../android/src/main/java/lab/frame/PreviewActivity.java)가 [TileSurface](../android/src/main/java/lab/frame/TileSurface.java)를 연다. View 연결 시 [NativeFrameBridge](../android/src/main/java/lab/frame/NativeFrameBridge.java)를 만들고 분리 시 닫는다. [JNI](../native/bridge.cpp)는 직접 버퍼의 position과 remaining 안에서만 읽는다. 512×288의 움직이는 수직선과 행 패딩 28바이트를 사용한다. 탭하면 재생을 멈추거나 다시 시작한다.
-- Android에는 C++ JPEG 구현까지 빌드되며 현재 앱에서 호출하는 기능은 타일 비교다. 캡처 서비스·Binder IPC·기기 간 세션은 후속 범위다.
+- **Android 합성 입력** · [PreviewActivity](../android/src/main/java/lab/frame/PreviewActivity.java)가 [TileSurface](../android/src/main/java/lab/frame/TileSurface.java)를 연다. View 연결 시 [NativeFrameBridge](../android/src/main/java/lab/frame/NativeFrameBridge.java)를 만들고 분리 시 닫는다. 512×288의 움직이는 수직선과 행 패딩 28바이트를 사용한다. 탭하면 재생을 멈추거나 다시 시작한다.
+- **Android 화면 캡처** · [세션과 버퍼 수명](android-capture.md). Activity와 포그라운드 서비스는 같은 프로세스에서 로컬 Binder로 연결된다. 별도 스레드가 [JNI](../native/bridge.cpp)로 유효한 RGBA 픽셀을 정리하고 타일을 비교한다. Android용 JPEG 구현도 빌드하지만 로컬 미리보기에서 압축과 소켓은 사용하지 않는다.
 - **데모 파일** · [DemoExport](../src/DemoExport.cs)는 합성 수신 화면 120장과 무음 AAC를 FFmpeg로 저장한다. 실제 화면·마이크·시스템 소리는 입력으로 받지 않는다.
 
 ## 재현과 회귀 시험
@@ -64,17 +64,18 @@ pwsh -File ./android/check.ps1 -Offline
 dotnet out/FrameBridge.dll --record-demo signal.mp4
 ```
 
-| 검사 | 조건 | v0.3 로컬 실행 결과 |
+| 검사 | 조건 | 로컬 실행 결과 |
 | --- | --- | --- |
 | [네이티브](../native/tests.cpp) | 부분 타일, 패딩, 동시 종료, 두 버퍼 할당 실패 주입, 활성 티켓, JPEG 출력 경계 | 매 실행 1,000회 수명 반복 및 경계 시험 통과 |
 | [WPF·TCP](../src/Checks.cs) | 화면 60장, 중복과 누락, 잘린 패킷, 잘못된 JPEG, 취소, 큐 교체, 명령 전환 | 43개 검사 통과 |
-| [실제 Windows 화면](windows-capture.md) | `-LiveCheck`로 모니터 3대와 테스트 창에서 수신 색상·수명 대조 | 모니터 9개 조합, 창 크기 변경과 최소화·복원·종료 통과 |
+| [실제 Windows 화면](windows-capture.md) | `-LiveCheck`로 모니터 3대와 테스트 창에서 수신 색상·수명 대조 | v0.3에서 모니터 9개 조합, 창 크기 변경과 최소화·복원·종료 통과 |
 | [C++/CLI](../interop/Check.cs) | 배열 고정, 패딩 무시, 스캔과 해제 동시 요청 | 통과 |
-| [Windows 호스트 JVM](../android/checks/lab/frame/BridgeChecks.java) | 직접 버퍼 offset·limit과 마지막 행, 해제 후 호출 | 통과 |
+| [Windows 호스트 JVM](../android/checks/lab/frame/BridgeChecks.java) | 직접 버퍼 offset·limit, 마지막 행, 픽셀 간격, 겹친 출력과 해제 후 호출 | 통과 |
 | Android | SDK 35, NDK 27.3.13750724, CMake 3.22.1, Gradle 8.10.2, JDK 17 | 두 ABI의 디버그 APK 패키징 확인 |
+| [Android 실기기](android-capture.md) | Android 16 arm64 태블릿에서 합성·실제 입력을 별도 시험 | 색상 패턴 96장, 잘못된 크기 8장, 공유 취소·회전·종료 확인 |
 | FFmpeg · ffprobe | H.264 768×432, 20fps와 무음 AAC 48kHz 스테레오 | 6초·120프레임, 기존 파일 덮어쓰기 거절 |
 
-**수동 확인이 남은 범위** · 실제 GPU 장애와 물리 디스플레이 회전, 케이블 분리, 배율 변경은 별도 환경에서 검증한다. Android는 실기기에서 탭과 화면 회전, 앱 종료 후 재실행을 따로 확인한다. 여기에는 실기기 양방향 성능 결과가 포함되지 않는다.
+**수동 확인이 남은 범위** · 실제 Windows GPU 장애와 물리 디스플레이 회전, 케이블 분리, 배율 변경은 별도 환경에서 검증한다. Android 13 이하의 회전 경로와 장시간 부하 시험도 남아 있다. 여기에는 실기기 양방향 성능 결과가 포함되지 않는다.
 
 ### 참고 문서
 

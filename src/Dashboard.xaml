@@ -11,7 +11,7 @@
             <TextBlock Text="PIXEL TRANSPORT" Style="{StaticResource Tag}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" Margin="0,0,9,0"/>
-                <TextBlock Text="LOOPBACK  /  03" Style="{StaticResource Tag}" Foreground="{StaticResource Accent}"/>
+                <TextBlock Text="{Binding LoopbackLabel}" Style="{StaticResource Tag}" Foreground="{StaticResource Accent}"/>
             </StackPanel>
         </DockPanel>
         <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,16">

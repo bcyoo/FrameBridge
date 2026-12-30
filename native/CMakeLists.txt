@@ -35,6 +35,7 @@ if(WIN32 AND DEFINED ENV{JAVA_HOME})
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${classes}"
             COMMAND "${jdk}/bin/javac.exe" -encoding UTF-8 -d "${classes}"
                 "${android}/src/main/java/lab/frame/NativeFrameBridge.java"
+                "${android}/checks/lab/frame/PlaneChecks.java"
                 "${android}/checks/lab/frame/BridgeChecks.java" VERBATIM)
         add_test(NAME host_jni COMMAND "${jdk}/bin/java.exe"
             "-Djava.library.path=$<TARGET_FILE_DIR:framecore>" -cp "${classes}" lab.frame.BridgeChecks)

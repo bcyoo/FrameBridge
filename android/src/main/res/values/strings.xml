@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name" translatable="false">FrameBridge</string>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101D2B</item>
+        <item name="android:colorAccent">#59E4BF</item>
+    </style>
+    <string name="channel">화면 캡처</string>
+    <string name="notice_title">FrameBridge · 화면 캡처 중</string>
+    <string name="local_only">현재 기기에서만 처리하며 저장하거나 전송하지 않습니다.</string>
+    <string name="start">화면 캡처 시작</string>
+    <string name="stop">캡처 중지</string>
+    <string name="ready">합성 화면을 탭하면 일시 정지하거나 다시 재생합니다.</string>
+    <string name="demo_play">합성 화면 재생 중. 탭하여 일시 정지</string>
+    <string name="demo_pause">합성 화면 일시 정지. 탭하여 재생</string>
+    <string name="starting">첫 화면을 기다리는 중입니다.</string>
+    <string name="permission">Android에서 공유할 화면을 선택하세요.</string>
+    <string name="denied">화면 공유를 취소했습니다. 실제 화면은 읽지 않습니다.</string>
+    <string name="stopped">캡처를 중지했습니다. 합성 화면으로 돌아왔습니다.</string>
+    <string name="system_stop">Android에서 공유를 종료했습니다. 다시 시작하려면 화면을 선택하세요.</string>
+    <string name="capture_failed">캡처를 시작하거나 화면 크기를 변경하지 못했습니다. 공유를 다시 시작하세요.</string>
+    <string name="frame_failed">화면 버퍼를 처리하지 못해 캡처를 중지했습니다.</string>
+    <string name="live">주황색 테두리는 직전 프레임에서 바뀐 영역입니다.</string>
+    <string name="sample">합성 화면</string>
+    <string name="capturing">기기 화면</string>
+    <string name="preview">캡처 미리보기. 보호된 영역은 검게 보일 수 있습니다.</string>
+    <string name="sample_stats">512 × 288　 ·　 32 × 32 타일</string>
+    <string name="stats">%1$d × %2$d　 ·　 %3$d 프레임　 ·　 %4$d개 영역</string>
+    <string name="strides">Row %1$d B　 ·　 Pixel %2$d B</string>
+</resources>
