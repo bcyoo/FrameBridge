@@ -1,4 +1,4 @@
-# FrameBridge v0.9 구현과 시험 조건
+# FrameBridge v1.0 구현과 시험 조건
 
 [개발 명세서](specification.md) · [버전별 체크리스트](checklist.md) · [README](../README.md)
 

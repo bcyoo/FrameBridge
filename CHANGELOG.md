@@ -1,5 +1,11 @@
 # 변경 이력
 
+## v1.0.0
+
+- Android 전용 키 서명과 설치 검증, Windows x64 ZIP의 구성 파일 대조와 압축 해제 후 두 전송 크기 회귀 시험
+- 소스와 [720p 양방향 실측 및 재현 절차](docs/performance.md), [한 장 요약 PDF](docs/FrameBridge-v1.0.0-report.pdf) 공개. 설치 파일은 로컬에서만 검증
+- USB 실기기 화면 회전, 송신 중단 및 TLS 재연결 검증. 장시간 부하·Wi-Fi·다른 기기 조합은 미검증
+
 ## v0.9.0
 
 - Windows·Android 기본 전송 크기를 1280×720으로 높이고 `--sd`로 768×432 지원

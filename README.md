@@ -4,18 +4,27 @@
 
 한 연결에서 두 방향의 화면을 주고받습니다. 수신자가 표시한 화면을 기준으로 바뀐 영역만 JPEG로 압축합니다. 한쪽 송신을 멈춰도 다른 쪽 전송은 계속됩니다.
 
-[**720p 성능 비교**](docs/performance.md) · [v0.8 실기기 시험 보고서](docs/device-report.md) · [구현 구조](docs/design.md) · [개발 명세](docs/specification.md) · [체크리스트](docs/checklist.md) · [변경 이력](CHANGELOG.md)
+[**v1.0 실험 보고서 PDF**](docs/FrameBridge-v1.0.0-report.pdf) · [**720p 성능 비교**](docs/performance.md) · [구간별 CSV](docs/metrics-v1.0.csv) · [구현 구조](docs/design.md) · [개발 명세](docs/specification.md) · [체크리스트](docs/checklist.md) · [변경 이력](CHANGELOG.md)
 
 | Windows → Android | Android → Windows |
 | --- | --- |
 | ![태블릿에 표시한 Windows 시험 창](docs/windows-to-android.png) | ![WPF에 표시한 Android 시험 카드](docs/android-to-windows.png) |
 | WGC로 캡처한 파형을 태블릿의 OpenGL ES로 표시 | MediaProjection으로 캡처한 막대를 PC의 WPF로 표시 |
 
-위 사진은 v0.8에서 Android 16 태블릿 한 대와 PC를 USB로 연결해 확인한 화면입니다. 가로·세로 전환과 방향별 중지·재개를 시험하고, TLS 연결을 끊은 뒤 다시 승인해 두 화면을 복구했습니다.
+위 사진은 [v0.8 실기기 시험](docs/device-report.md)에서 Android 16 태블릿과 PC를 USB로 연결해 확인한 화면입니다. 가로·세로 전환과 방향별 중지·재개를 시험하고, TLS 연결을 끊은 뒤 다시 승인해 두 화면을 복구했습니다.
 
 ## 1280×720 양방향 전송
 
 Windows에서 전송 크기를 정합니다. 기본값은 1280×720이고, 기존 크기로 시험하려면 `FrameBridge.exe --sd`로 실행합니다. Android 앱은 연결할 때 선택된 크기를 사용합니다. 두 방향 모두 같은 크기로 전송하며 화면 비율은 유지합니다.
+
+| v1.0.0 USB 실측 | 단방향 | 동시 전송 | 동시 전송 p95 |
+| --- | ---: | ---: | ---: |
+| Windows → Android | 21.62fps | 20.81fps | 37.77ms |
+| Android → Windows | 27.62fps | 28.18fps | 10.80ms |
+
+p95는 송신 큐에 들어갈 때부터 수신 측의 화면 적용 확인이 돌아올 때까지의 시간입니다. 같은 해상도에서 최적화 전후를 비교했을 때 두 기기의 CPU 사용량은 줄었고, Windows 송신 방향의 p95는 27.07ms에서 37.77ms로 늘었습니다. [실측값과 측정 조건](docs/performance.md)에서 방향별 차이를 확인할 수 있습니다.
+
+**v1.0 공개 범위**　소스 코드와 실험 보고서를 공개합니다. 아래 절차에 따라 소스에서 빌드할 수 있습니다. USB 실기기와 짧은 부하 시험을 마쳤고, 8시간·24시간 연속 시험과 Wi-Fi 실측은 남아 있습니다.
 
 ## 기기 연결
 
@@ -104,7 +113,7 @@ pwsh -File ./build.ps1 -Check -Run
 
 모니터 송신 시 [미리보기 창의 캡처 제외](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)를 요청합니다. 설정이 실패하면 송신을 시작하지 않습니다. 알림과 다른 프로그램이 전달될 수 있으므로 필요한 창 하나만 선택하는 편이 안전합니다. 대상이나 설정 변경으로 송신이 멈추면 화면을 확인한 뒤 다시 켜세요.
 
-[Windows 배포 파일과 버전 목록](https://github.com/bcyoo/FrameBridge/releases) · ZIP은 압축을 풀고 같은 폴더의 `FrameBridge.exe`를 실행합니다. [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)과 [Visual C++ x64 런타임](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)이 필요합니다. 이전 ZIP은 해당 태그의 기능만 제공합니다.
+`-Publish`로 빌드한 뒤 `out/FrameBridge.exe`를 실행합니다. [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)과 [Visual C++ x64 런타임](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)이 필요합니다.
 
 ## 전송량 비교
 
@@ -117,8 +126,8 @@ pwsh -File ./build.ps1 -Check -Run
 | v0.3.0 · C++ JPEG | 2,824,814 B | 679,224 B | 76.0% |
 | v0.4.0 · Windows 회귀 시험 | 2,824,814 B | 679,224 B | 76.0% |
 | v0.8.0 · 768×432 | 2,824,814 B | 679,224 B | 76.0% |
-| v0.9.0 · 768×432 | 2,824,814 B | 679,224 B | 76.0% |
-| v0.9.0 · 1280×720 | 5,906,123 B | 1,031,438 B | 82.5% |
+| v0.9.0~v1.0.0 · 768×432 | 2,824,814 B | 679,224 B | 76.0% |
+| v0.9.0~v1.0.0 · 1280×720 | 5,906,123 B | 1,031,438 B | 82.5% |
 
 절감률은 **PC 내부 합성 입력 60장**에서 전체 전송과 부분 전송을 비교한 값입니다. 기기 연결용 헤더와 TLS 트래픽은 제외했습니다. 앱 상단은 한 프레임 기준이며 처리 시간에는 타일 비교, 압축, 로컬 전송, 복원과 수신 화면 갱신이 포함됩니다.
 
