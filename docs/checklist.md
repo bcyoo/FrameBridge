@@ -56,8 +56,8 @@
 
 ## v0.6 · Windows → Android
 
-- [ ] 실제 Windows 화면을 수신하고 OpenGL ES 텍스처의 변경 영역만 갱신
-- [ ] 화면 크기 변경과 Android 표면 재생성 후 첫 전체 프레임 확인
+- [x] WGC 시험 창 → TLS → Android 실기기에서 JPEG를 복원하고 OpenGL ES 텍스처의 변경 영역만 갱신
+- [x] Android 표시 표면을 제거한 뒤 재생성하고 전체 프레임 재요청과 부분 갱신 확인
 
 ## v0.7 · Android → Windows
 

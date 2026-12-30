@@ -1,5 +1,6 @@
 #include <jni.h>
 #include "history.h"
+#include "jpeg.h"
 #include <array>
 #include <cstring>
 
@@ -76,4 +77,17 @@ extern "C" JNIEXPORT void JNICALL Java_lab_frame_NativeFrameBridge_release(JNIEn
     auto* state=reinterpret_cast<History*>(handle);
     stop_history(state);
     destroy_history(state);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_lab_frame_NativeFrameBridge_decode(
+        JNIEnv* env, jclass, jobject packet, jint offset, jint length, jobject pixels,
+        jint start, jint width, jint height) {
+    if (width < 1 || width > 768 || height < 1 || height > 432) return JNI_FALSE;
+    auto* src = direct(env, packet, offset, length);
+    const int count = width * height * 4;
+    auto* dst = direct(env, pixels, start, count);
+    if (!src || !dst || decode_bgra(src, length, 0, length, dst, count, 0,
+                                    width * 4, width, height)) return JNI_FALSE;
+    for (int i = 0; i < count; i += 4) std::swap(dst[i], dst[i + 2]);
+    return JNI_TRUE;
 }

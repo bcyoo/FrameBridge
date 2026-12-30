@@ -17,14 +17,14 @@ internal static class DeviceCheck
         return Process.Start(start) ?? throw new IOException("Install adb.");
     }
 
-    public static async Task Run()
+    public static async Task Run(string mode)
     {
         const string route = "tcp:47258";
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         using var add = Adb($"reverse --no-rebind {route} {route}");
         await add.WaitForExitAsync(timeout.Token);
         if (add.ExitCode != 0) throw new IOException("Use one authorized device and a free USB port.");
-        try { await Probe(timeout); }
+        try { await Probe(timeout, mode); }
         finally
         {
             using var remove = Adb("reverse --remove " + route);
@@ -33,12 +33,14 @@ internal static class DeviceCheck
         }
     }
 
-    private static async Task Probe(CancellationTokenSource timeout)
+    private static async Task Probe(CancellationTokenSource timeout, string mode)
     {
         var pin = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var confirmations = Channel.CreateBounded<string>(3);
         var token = timeout.Token;
         int approvals = 0, connected = 0;
+        DesktopStream? desktop = null;
+        Task window = Task.CompletedTask;
         var server = new PeerServer
         {
             Listening = (code, _) => pin.TrySetResult(code),
@@ -51,16 +53,32 @@ internal static class DeviceCheck
             Connected = peer =>
             {
                 connected++;
+                if (connected == 2 && mode == "window")
+                {
+                    var sender = desktop = new DesktopStream(peer);
+                    peer.Receive = (type, epoch, seq, _) =>
+                    {
+                        sender.Feedback(type, epoch, seq);
+                        return Task.CompletedTask;
+                    };
+                    window = System.Windows.Application.Current.Dispatcher.InvokeAsync(
+                        () => TestWindow.Send(sender, peer.Lifetime)).Task.Unwrap();
+                }
                 return Task.CompletedTask;
             },
-            Disconnected = () => Task.CompletedTask
+            Disconnected = async () =>
+            {
+                if (desktop == null) return;
+                try { await window; }
+                finally { await desktop.DisposeAsync(); }
+            }
         };
         var running = Task.Run(() => server.Run(IPAddress.Loopback, token));
         try
         {
             if (await Task.WhenAny(pin.Task, running) == running) await running;
             string code = await pin.Task.WaitAsync(token);
-            using var test = Adb("shell am instrument -w -r -e peer " + code
+            using var test = Adb("shell am instrument -w -r -e mode " + mode + " -e peer " + code
                 + " lab.frame.simulator.test/lab.frame.DeviceChecks");
             using var close = token.Register(() => { if (!test.HasExited) test.Kill(); });
             bool passed = false;
@@ -72,6 +90,9 @@ internal static class DeviceCheck
                 else if (line.Contains("failure=") || line.Contains("at lab.frame.")) Console.WriteLine(line);
             }
             await test.WaitForExitAsync(token);
+            if (mode == "window")
+                Check.That(desktop is { Keys: >= 2, Deltas: >= 4 },
+                    $"WGC to GLES · full {desktop?.Keys}, partial {desktop?.Deltas}");
             Check.That(passed && connected == 2 && approvals == 3, "Android pin mismatch, decline, approval and fresh session");
         }
         finally

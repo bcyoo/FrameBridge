@@ -15,6 +15,8 @@ final class NativeFrameBridge implements AutoCloseable {
                                    int rowStride, int pixelStride, ByteBuffer packed,
                                    int outputOffset, int outputLength, int[] boxes);
     private static native void release(long handle);
+    static native boolean decode(ByteBuffer jpeg, int offset, int length, ByteBuffer pixels,
+                                 int start, int width, int height);
 
     NativeFrameBridge(int width, int height) {
         history = create(width, height);

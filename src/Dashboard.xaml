@@ -77,6 +77,7 @@
                 <ComboBox ItemsSource="{Binding Interfaces}" SelectedItem="{Binding SelectedInterface}" Width="163"
                           IsEnabled="{Binding CanListen}" AutomationProperties.Name="기기 연결 주소"/>
                 <Button Content="{Binding ListenLabel}" Command="{Binding Listen}" Margin="10,0,0,0"/>
+                <Button DockPanel.Dock="Right" Content="{Binding SendLabel}" Command="{Binding SendPc}" IsEnabled="{Binding Linked}"/>
                 <Button DockPanel.Dock="Right" Content="거절" Command="{Binding Deny}" IsEnabled="{Binding CanAnswer}"/>
                 <Button DockPanel.Dock="Right" Content="승인" Command="{Binding Allow}" IsEnabled="{Binding CanAnswer}"/>
                 <TextBlock Margin="14,0,8,0" Text="{Binding LinkStatus}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Accent}"/>

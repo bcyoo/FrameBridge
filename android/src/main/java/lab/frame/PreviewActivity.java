@@ -24,6 +24,8 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
     private android.widget.EditText host, pin;
     private TextView linkState;
     private Button connect;
+    private PeerView remote;
+    private TileDecoder decoder;
     private static final int NOTICES = 1, PROJECTION = 2;
     private CaptureService.LocalBinder service;
     private boolean bound, active, requesting;
@@ -36,6 +38,8 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.preview);
+        remote = findViewById(R.id.remote);
+        orient(getResources().getConfiguration());
         host = findViewById(R.id.host);
         pin = findViewById(R.id.pin);
         connect = findViewById(R.id.connect);
@@ -125,6 +129,30 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
         super.onDestroy();
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        orient(config);
+    }
+
+    private void orient(android.content.res.Configuration config) {
+        android.widget.LinearLayout panes = findViewById(R.id.panes);
+        boolean wide = config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        panes.setOrientation(wide ? android.widget.LinearLayout.HORIZONTAL : android.widget.LinearLayout.VERTICAL);
+        for (int i = 0; i < panes.getChildCount(); ++i)
+            panes.getChildAt(i).setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                    wide ? 0 : -1, wide ? -1 : 0, 1));
+    }
+
+    @Override protected void onPause() {
+        remote.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        remote.onResume();
+    }
+
     @Override public void status(PeerLink sender, String text, boolean approved) {
         runOnUiThread(() -> {
             if (link != sender) return;
@@ -133,18 +161,33 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
             findViewById(R.id.find).setEnabled(false);
             connect.setText(R.string.disconnect);
             linkState.setText(text);
+            if (approved) {
+                pin.setVisibility(View.INVISIBLE);
+                host.setVisibility(View.INVISIBLE);
+                remote.bind(sender);
+                remote.setVisibility(View.VISIBLE);
+            }
         });
     }
 
     @Override public void packet(PeerLink sender, int type, int generation, int sequence,
             byte[] data, int size) throws java.io.IOException {
-        if (type == PeerLink.DATA) throw new java.io.IOException("Unexpected video");
+        if (link != sender) return;
+        if (type == PeerLink.DATA) {
+            if (decoder == null) decoder = new TileDecoder();
+            remote.accept(sender, generation, sequence, decoder, data, size);
+        } else if (type == PeerLink.END) remote.end(sender, generation);
     }
 
     @Override public void ended(PeerLink sender, String message) {
         runOnUiThread(() -> {
             if (link != sender) return;
             link = null;
+            remote.bind(null);
+            remote.setVisibility(View.GONE);
+            decoder = null;
+            pin.setVisibility(View.VISIBLE);
+            host.setVisibility(View.VISIBLE);
             host.setEnabled(true);
             pin.setEnabled(true);
             findViewById(R.id.find).setEnabled(true);

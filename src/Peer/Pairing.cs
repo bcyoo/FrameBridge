@@ -8,6 +8,9 @@ internal sealed partial class Workspace
     private Task hosting = Task.CompletedTask;
     private TaskCompletionSource<bool>? decision;
     private PeerSession? peer;
+    private DesktopStream? desktop;
+    public string SendLabel => desktop?.Enabled == true ? "송신 중지" : "PC 송신";
+    public ICommand SendPc { get; private set; } = null!;
     private string pin = "";
     public PeerAddress[] Interfaces { get; private set; } = [];
     public PeerAddress SelectedInterface { get; set; } = null!;
@@ -34,6 +37,7 @@ internal sealed partial class Workspace
         });
         Allow = ActionCommand(() => Decide(true));
         Deny = ActionCommand(() => Decide(false));
+        SendPc = ActionCommand(() => desktop?.Enable(!desktop.Enabled));
     }
 
     private void Decide(bool accept)
@@ -65,16 +69,29 @@ internal sealed partial class Workspace
             Connected = async connection => await dispatcher.InvokeAsync(() =>
             {
                 peer = connection;
+                var sender = desktop = new DesktopStream(connection);
+                connection.Receive = (type, epoch, seq, payload) =>
+                {
+                    sender.Feedback(type, epoch, seq);
+                    return Task.CompletedTask;
+                };
                 LinkStatus = "TLS 연결됨   ·   " + connection.Code;
                 Refresh();
             }),
-            Disconnected = async () => await dispatcher.InvokeAsync(() =>
+            Disconnected = async () =>
             {
-                Decide(false);
-                peer = null;
-                LinkStatus = $"다시 연결하려면 Android에 입력   {pin}";
-                Refresh();
-            })
+                var previous = await dispatcher.InvokeAsync(() =>
+                {
+                    Decide(false);
+                    peer = null;
+                    var previous = desktop;
+                    desktop = null;
+                    LinkStatus = $"다시 연결하려면 Android에 입력   {pin}";
+                    Refresh();
+                    return previous;
+                });
+                if (previous != null) await previous.DisposeAsync();
+            }
         };
         try { await Task.Run(() => server.Run(address.Address, token)); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

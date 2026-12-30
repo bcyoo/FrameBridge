@@ -136,6 +136,12 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
         if (closing || delivery.Input.Generation != generation || paused) return false;
         var frame = delivery.Frame;
         if (!receiver.Apply(frame)) return false;
+        if (desktop?.Enabled == true)
+        {
+            desktop.Submit(delivery.Input.Lease.Pixels, frame.Basis == 0);
+            LinkStatus = $"TLS · PC 송신   /   Android 표시 확인 {desktop.Accepted}장";
+        }
+        else if (peer != null) LinkStatus = "TLS 연결됨   ·   PC 송신 대기";
         delivery.Processing.Stop();
         Left = Scene.Mark(delivery.Input.Lease.Pixels, frame.Regions);
         SourceName = delivery.Input.Source;
@@ -149,6 +155,7 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
         Received = $"프레임  {frame.Sequence:00000}    /    {kind}";
         Status = measure ? "비교용 전체 JPEG 포함   ·   타일 비교부터 수신 화면 갱신까지   ·   외부 전송 없음"
                          : "비교용 전체 JPEG 생략   ·   타일 비교부터 수신 화면 갱신까지   ·   외부 전송 없음";
+        if (desktop?.Enabled == true) Status = "PC → Android 전송 중   ·   위 수치는 PC 내부 루프백 기준";
         Refresh();
         return true;
     }

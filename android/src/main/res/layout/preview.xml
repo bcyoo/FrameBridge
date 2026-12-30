@@ -26,13 +26,17 @@
     <TextView android:id="@+id/linkState" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingHorizontal="20dp" android:paddingBottom="6dp" android:textSize="13sp"
         android:textColor="#9FE0F4" android:text="@string/link_idle"/>
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:background="#0C131C">
+    <LinearLayout android:id="@+id/panes" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:background="#0C131C" android:baselineAligned="false">
+    <FrameLayout android:layout_width="match_parent" android:layout_weight="1" android:layout_height="match_parent">
         <lab.frame.TileSurface android:id="@+id/sample"
             android:layout_width="match_parent" android:layout_height="match_parent"/>
         <SurfaceView android:id="@+id/screen" android:visibility="gone"
             android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/preview"/>
     </FrameLayout>
+    <lab.frame.PeerView android:id="@+id/remote" android:visibility="gone"
+        android:layout_width="match_parent" android:layout_weight="1" android:layout_height="match_parent"/>
+    </LinearLayout>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="12dp">

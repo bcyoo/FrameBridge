@@ -34,9 +34,43 @@ final class PeerChecks {
             connect(pin);
             confirm();
             await(() -> label(R.id.linkState).startsWith("TLS"), 8000, "Reconnect");
-            SystemClock.sleep(400);
+            if ("window".equals(options.getString("mode"))) verifyWindow();
+            else SystemClock.sleep(400);
         } finally {
             test.runOnMainSync(activity::finishAndRemoveTask);
+        }
+    }
+
+    private void verifyWindow() throws Exception {
+        PeerView view = activity.findViewById(R.id.remote);
+        await(() -> view.deltaCount >= 5, 12000, "Missing OpenGL deltas");
+        int before = view.fullCount;
+        test.runOnMainSync(() -> view.setVisibility(android.view.View.GONE));
+        SystemClock.sleep(450);
+        test.runOnMainSync(() -> view.setVisibility(android.view.View.VISIBLE));
+        await(() -> view.fullCount > before, 8000, "New surface missing keyframe");
+        AtomicReference<android.graphics.Bitmap> output = new AtomicReference<>();
+        view.probe = (x,y,w,h,full) -> {
+            if (full || w < 100 || h < 80 || output.get() != null) return;
+            java.nio.ByteBuffer bytes = java.nio.ByteBuffer.allocateDirect(w*h*4);
+            android.opengl.GLES20.glReadPixels(x,y,w,h,android.opengl.GLES20.GL_RGBA,
+                    android.opengl.GLES20.GL_UNSIGNED_BYTE,bytes);
+            int[] rgb = new int[w*h];
+            for (int row=0; row<h; row++) for (int col=0; col<w; col++) {
+                int i = 4*((h-1-row)*w + col);
+                rgb[row*w+col] = android.graphics.Color.rgb(bytes.get(i)&255, bytes.get(i+1)&255, bytes.get(i+2)&255);
+            }
+            int red = rgb[(h*77/100)*w+w/8], blue = rgb[(h*77/100)*w+7*w/8];
+            if (android.graphics.Color.red(red) < 200 || android.graphics.Color.blue(red) > 155
+                    || android.graphics.Color.blue(blue) < 190 || android.graphics.Color.red(blue) > 155) return;
+            output.set(android.graphics.Bitmap.createBitmap(rgb, w, h, android.graphics.Bitmap.Config.ARGB_8888));
+        };
+        await(() -> output.get() != null, 6000, "GL color or orientation");
+        view.probe = null;
+        try (java.io.FileOutputStream stream = new java.io.FileOutputStream(
+                new java.io.File(activity.getCacheDir(), "window-test.png"))) {
+            if (!output.get().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream))
+                throw new AssertionError("PNG");
         }
     }
 
