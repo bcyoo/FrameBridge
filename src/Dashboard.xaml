@@ -11,7 +11,7 @@
             <TextBlock Text="PIXEL TRANSPORT" Style="{StaticResource Tag}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" Margin="0,0,9,0"/>
-                <TextBlock Text="LOOPBACK  /  01" Style="{StaticResource Tag}" Foreground="{StaticResource Accent}"/>
+                <TextBlock Text="LOOPBACK  /  02" Style="{StaticResource Tag}" Foreground="{StaticResource Accent}"/>
             </StackPanel>
         </DockPanel>
         <Grid Grid.Row="1">
@@ -20,7 +20,7 @@
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Tag}" Text="01  /  FULL JPEG"/><TextBlock Style="{StaticResource Value}" Text="{Binding Full}"/></StackPanel></Border>
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Tag}" Text="02  /  SENT"/><TextBlock Style="{StaticResource Value}" Text="{Binding Sent}" Foreground="{StaticResource Accent}"/></StackPanel></Border>
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Tag}" Text="03  /  SAVED"/><TextBlock Style="{StaticResource Value}" Text="{Binding Savings}" Foreground="{StaticResource Accent}"/></StackPanel></Border>
-                <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Tag}" Text="04  /  ROUND TRIP"/><TextBlock Style="{StaticResource Value}" Text="{Binding Delay}"/></StackPanel></Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource Tag}" Text="04  /  LOCAL PROCESSING"/><TextBlock Style="{StaticResource Value}" Text="{Binding Delay}"/></StackPanel></Border>
             </UniformGrid>
             <Grid Grid.Row="2">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="538"/><ColumnDefinition Width="40"/><ColumnDefinition Width="538"/></Grid.ColumnDefinitions>
@@ -45,7 +45,11 @@
             <Border Grid.Row="4" Style="{StaticResource Card}">
                 <DockPanel>
                     <StackPanel Orientation="Horizontal">
-                        <Button Command="{Binding Pause}" Content="{Binding PlayLabel}" Style="{StaticResource Primary}"/><Button Command="{Binding Mode}" Content="{Binding ModeLabel}"/><Button Command="{Binding Reset}" Content="전체 프레임 복구"/><Button Command="{Binding Screen}" Content="{Binding CaptureLabel}"/>
+                        <Button Command="{Binding Pause}" Content="{Binding PlayLabel}" Style="{StaticResource Primary}"/>
+                        <Button Command="{Binding Mode}" Content="{Binding ModeLabel}"/>
+                        <Button Command="{Binding Reset}" Content="전체 프레임 복구"/>
+                        <Button Command="{Binding Measure}" Content="{Binding MeasureLabel}"/>
+                        <Button Command="{Binding Screen}" Content="{Binding CaptureLabel}"/>
                     </StackPanel>
                     <TextBlock Text="32 × 32 px   /   JPEG 82" HorizontalAlignment="Right" Style="{StaticResource Tag}"/>
                 </DockPanel>

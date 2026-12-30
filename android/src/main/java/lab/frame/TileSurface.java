@@ -9,17 +9,12 @@ import java.util.Locale;
 
 // The UI thread owns both the direct buffer and the native handle.
 public final class TileSurface extends View {
-    static { System.loadLibrary("framecore"); }
-    private static native long create(int w,int h);
-    private static native int regions(long handle,ByteBuffer data,int offset,int stride,int[] rects);
-    private static native void release(long handle);
-
     private static final int WIDTH=512, HEIGHT=288, STRIDE=WIDTH*4+28;
     private final ByteBuffer plane=ByteBuffer.allocateDirect(STRIDE*HEIGHT);
     private final int[] boxes=new int[64*4];
     private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
     private int cursor=140;
-    private long state;
+    private NativeFrameBridge bridge;
     private boolean running=true;
 
     public TileSurface(Context context) {
@@ -29,17 +24,17 @@ public final class TileSurface extends View {
     }
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        state=create(WIDTH,HEIGHT);
+        bridge = new NativeFrameBridge(WIDTH, HEIGHT);
         invalidate();
     }
     @Override protected void onDetachedFromWindow() {
-        release(state);
-        state=0;
+        if (bridge != null) bridge.close();
+        bridge = null;
         super.onDetachedFromWindow();
     }
     @Override protected void onDraw(Canvas canvas) {
         canvas.drawColor(0xff0c131c);
-        if(state==0) return;
+        if(bridge==null) return;
         int before=cursor;
         if(running) cursor=(cursor+5)%WIDTH;
         for(int row=48;row<240;++row) {
@@ -48,7 +43,7 @@ public final class TileSurface extends View {
             // The entire right edge would light up if padding were compared.
             plane.putInt(row*STRIDE+WIDTH*4,cursor);
         }
-        int n=regions(state,plane,0,STRIDE,boxes);
+        int n=bridge.scan(plane, STRIDE, boxes);
         float scale=Math.min(getWidth()/560f,getHeight()/500f);
         canvas.save();
         canvas.translate((getWidth()-WIDTH*scale)/2,(getHeight()-HEIGHT*scale)/2);

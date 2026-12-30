@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -7,112 +6,175 @@ namespace FrameBridge;
 
 internal sealed class Workspace : Observable, IAsyncDisposable
 {
-    private readonly Encoder encoder = new();
     private readonly Receiver receiver = new();
-    private readonly Wire wire = new();
+    private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(90) };
-    private readonly byte[] capture = new byte[768 * 432 * 4];
-    private IntPtr desktop;
+    private readonly FrameBufferPool buffers = new();
+    private readonly FramePipeline pipeline;
+    private readonly Func<DesktopCapture> openDesktop;
+    private DesktopCapture? desktop;
     private Task pending = Task.CompletedTask;
-    private int tick, generation;
-    private bool screen, paused, full, force = true;
-    public string Full { get; private set; } = "";
-    public string Sent { get; private set; } = "";
-    public string Savings { get; private set; } = "";
-    public string Delay { get; private set; } = "";
+    private Task? shutdown;
+    private int tick = 40, generation;
+    private bool screen, paused, full, closing, measure = true;
+
+    public string Full { get; private set; } = "—";
+    public string Sent { get; private set; } = "—";
+    public string Savings { get; private set; } = "—";
+    public string Delay { get; private set; } = "—";
     public ImageSource? Left { get; private set; }
     public ImageSource Right => receiver.Image;
     public string Tiles { get; private set; } = "";
     public string Received { get; private set; } = "";
-    public string SourceName => !screen ? "SYNTHETIC   /   768 × 432" : desktop != IntPtr.Zero ? "LIVE   /   DXGI" : "LIVE   /   GDI";
+    public string SourceName { get; private set; } = "SYNTHETIC   /   768 × 432";
     public string PlayLabel => paused ? "다시 시작" : "일시 정지";
     public string ModeLabel => full ? "부분 전송으로 전환" : "전체 전송으로 전환";
     public string CaptureLabel => screen ? "화면 캡처 종료" : "주 화면 캡처 시작";
+    public string MeasureLabel => measure ? "기준 측정 끄기" : "기준 측정 켜기";
     public ICommand Mode { get; }
     public ICommand Pause { get; }
     public ICommand Screen { get; }
     public ICommand Reset { get; }
-    public Workspace()
+    public ICommand Measure { get; }
+
+    public Workspace() : this(() => new DesktopCapture()) { }
+
+    internal Workspace(Func<DesktopCapture> openDesktop)
     {
-        Mode = ActionCommand(() => { full = !full; paused = false; });
-        Pause = ActionCommand(() => paused = !paused);
-        Reset = ActionCommand(() => { force = true; paused = false; });
-        Screen = ActionCommand(() =>
+        this.openDesktop = openDesktop;
+        pipeline = new FramePipeline(
+            (item, token) => dispatcher.InvokeAsync(() => Present(item), DispatcherPriority.Normal, token).Task,
+            (epoch, error) => dispatcher.InvokeAsync(() => Fail(epoch, error)).Task);
+        Mode = ActionCommand(() => { full = !full; Restart(); });
+        Measure = ActionCommand(() => { measure = !measure; Restart(); });
+        Pause = ActionCommand(() =>
         {
             generation++;
-            screen = !screen;
-            Native.close_desktop(desktop);
-            desktop = screen ? Native.open_desktop() : IntPtr.Zero;
-            Array.Clear(capture);
-            force = true;
-            paused = false;
+            paused = !paused;
+            Status = paused ? "일시 정지" : "다음 화면을 전체 프레임으로 복원합니다.";
         });
-        timer.Tick += (_, _) =>
+        Reset = ActionCommand(Restart);
+        Screen = ActionCommand(() =>
         {
-            if (pending.IsCompleted && !paused) pending = StepSafe();
-        };
+            Restart();
+            screen = !screen;
+            desktop?.Dispose();
+            desktop = null;
+            Left = null;
+            receiver.Clear();
+            Full = Sent = Savings = Delay = "—";
+            Received = Tiles = "";
+            SourceName = screen ? "LIVE   /   연결 중" : "SYNTHETIC   /   768 × 432";
+        });
+        timer.Tick += OnTick;
     }
 
-    private async Task StepSafe()
+    private void Restart()
     {
-        try { await Step(); }
-        catch (Exception e) { Status = e.Message; paused = force = true; Refresh(); }
+        generation++;
+        paused = false;
+        Status = "다음 화면을 전체 프레임으로 복원합니다.";
     }
 
-    private async Task Step()
+    private void OnTick(object? sender, EventArgs e)
     {
-        var source = generation;
-        byte[] raw;
-        if (screen)
-        {
-            var result = Native.read_desktop(desktop, capture, capture.Length, 768, 432);
-            if (result < 0 && desktop != IntPtr.Zero)
-            {
-                Native.close_desktop(desktop);
-                desktop = IntPtr.Zero;
-                force = true;
-                return;
-            }
-            if (result == 0) return;
-            if (result != 1) throw new InvalidOperationException("화면을 가져올 수 없습니다.");
-            raw = (byte[])capture.Clone();
-        }
-        else raw = Scene.Generate(tick + 1);
-        var watch = Stopwatch.StartNew();
-        int seq = ++tick;
-        bool key = full || force || seq % 100 == 0;
-        force = false;
-        var tx = await Task.Run(() => encoder.Encode(raw, seq, key));
-        if (source != generation) return;
-        var payload = await wire.Transfer(tx.Packet);
-        if (source != generation) return;
-        if (!receiver.Apply(payload)) { force = true; return; }
-        watch.Stop();
-        Left = Scene.Mark(raw, tx.Regions);
-        Full = $"{tx.Baseline:N0} B";
-        Sent = $"{tx.Packet.Length:N0} B";
-        Savings = $"{1 - (double)tx.Packet.Length / tx.Baseline:P1}";
-        Delay = $"{watch.Elapsed.TotalMilliseconds:0.0} ms";
-        int area = tx.Regions.Sum(t => t.W * t.H);
-        Tiles = $"갱신 영역 {tx.Regions.Length}개   ·   전체 면적의 {(double)area / (768 * 432):P1}";
-        Received = $"프레임  {seq:00000}    /    {(area == 768 * 432 ? "전체 복원" : "변경 영역 갱신")}";
-        Status = "현재 프레임의 전송 바이트 비교   ·   처리 시간에 기준 JPEG 인코딩 포함   ·   외부 전송 없음";
+        if (pending.IsCompleted && !paused && !closing) pending = CaptureSafe();
+    }
+
+    private async Task CaptureSafe()
+    {
+        int epoch = generation;
+        try { await StepAsync(); }
+        catch (Exception e) { Fail(epoch, e); }
+    }
+
+    private void Fail(int epoch, Exception error)
+    {
+        if (epoch != generation || closing) return;
+        generation++;
+        Status = error.Message;
+        paused = true;
         Refresh();
+    }
+
+    // Capture has exclusive ownership until the buffer enters the channel.
+    internal async Task<bool> StepAsync(bool waitForPresentation = false)
+    {
+        dispatcher.VerifyAccess();
+        if (closing || paused) return false;
+        int epoch = generation;
+        FrameBufferPool.Lease? lease = buffers.Rent();
+        string name = "SYNTHETIC   /   768 × 432";
+        try
+        {
+            if (screen)
+            {
+                // Move ownership out of the UI while a native call is in flight.
+                DesktopCapture? handle = desktop ?? openDesktop();
+                desktop = null;
+                try
+                {
+                    var target = lease.Pixels;
+                    int result = await Task.Run(() => handle.Read(target));
+                    if (epoch != generation || closing) return false;
+                    name = handle.Name;
+                    if (result < 0) throw new InvalidOperationException("화면을 가져올 수 없습니다.");
+                    desktop = handle;
+                    handle = null;
+                    if (result == 0) return false;
+                }
+                finally { handle?.Dispose(); }
+            }
+            else Scene.Generate(++tick, lease.Pixels);
+            var done = waitForPresentation ? new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously) : null;
+            pipeline.Submit(new Capture(lease, epoch, full, measure, name, done));
+            lease = null;
+            return done is null || await done.Task;
+        }
+        finally { lease?.Dispose(); }
+    }
+
+    private bool Present(Delivery delivery)
+    {
+        dispatcher.VerifyAccess();
+        if (closing || delivery.Input.Generation != generation || paused) return false;
+        var frame = delivery.Frame;
+        if (!receiver.Apply(frame)) return false;
+        delivery.Processing.Stop();
+        Left = Scene.Mark(delivery.Input.Lease.Pixels, frame.Regions);
+        SourceName = delivery.Input.Source;
+        Full = delivery.Baseline is int baseline ? $"{baseline:N0} B" : "—";
+        Sent = $"{delivery.Sent:N0} B";
+        Savings = delivery.Baseline is int total ? $"{1 - (double)delivery.Sent / total:P1}" : "—";
+        Delay = $"{delivery.Processing.Elapsed.TotalMilliseconds:0.0} ms";
+        int area = frame.Regions.Sum(t => t.W * t.H);
+        Tiles = $"갱신 영역 {frame.Regions.Length}개   ·   전체 면적의 {(double)area / (Frame.W * Frame.H):P1}";
+        string kind = frame.Basis == 0 ? "전체 복원" : area == 0 ? "변경 없음" : "변경 영역 갱신";
+        Received = $"프레임  {frame.Sequence:00000}    /    {kind}";
+        Status = measure ? "비교용 전체 JPEG 포함   ·   타일 비교부터 수신 화면 갱신까지   ·   외부 전송 없음"
+                         : "비교용 전체 JPEG 생략   ·   타일 비교부터 수신 화면 갱신까지   ·   외부 전송 없음";
+        Refresh();
+        return true;
     }
 
     public async Task OpenAsync(bool preview)
     {
-        tick = 40;
-        await Step();
-        await Step();
+        await StepAsync(true);
+        await StepAsync(true);
         if (!preview) timer.Start();
     }
-    public async ValueTask DisposeAsync()
+
+    public ValueTask DisposeAsync() => new(shutdown ??= CloseAsync());
+
+    private async Task CloseAsync()
     {
+        closing = true;
+        generation++;
         timer.Stop();
-        await pending;
-        Native.close_desktop(desktop);
-        encoder.Dispose();
-        wire.Dispose();
+        timer.Tick -= OnTick;
+        var stopped = pipeline.DisposeAsync().AsTask();
+        try { await Task.WhenAll(pending, stopped); }
+        finally { desktop?.Dispose(); }
     }
 }

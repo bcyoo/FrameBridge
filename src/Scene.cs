@@ -10,6 +10,13 @@ internal static class Scene
     // Fixed geometry and a moving sample marker make runs repeatable at any DPI.
     public static byte[] Generate(int tick)
     {
+        var data = new byte[Frame.Bytes];
+        Generate(tick, data);
+        return data;
+    }
+
+    public static void Generate(int tick, byte[] data)
+    {
         var visual = new DrawingVisual();
         using (var d = visual.RenderOpen())
         {
@@ -33,11 +40,9 @@ internal static class Scene
             d.DrawEllipse(Brushes.Aquamarine, new Pen(Brushes.White, 4), new Point(sample, Y(sample)), 11, 11);
             DrawLabel(d, $"#{tick:0000}", 40, 82, 26, Brushes.White);
         }
-        var target = new RenderTargetBitmap(Encoder.W, Encoder.H, 96, 96, PixelFormats.Pbgra32);
+        var target = new RenderTargetBitmap(Frame.W, Frame.H, 96, 96, PixelFormats.Pbgra32);
         target.Render(visual);
-        var data = new byte[Encoder.W * Encoder.H * 4];
-        target.CopyPixels(data, Encoder.W * 4, 0);
-        return data;
+        target.CopyPixels(data, Frame.Stride, 0);
     }
 
     private static void DrawLabel(DrawingContext d, string s, double x, double y, int size, Brush brush) =>

@@ -28,14 +28,17 @@ internal static class DemoExport
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         using var encoder = new Encoder();
         var rx = new Receiver();
-        var pixels = new byte[Encoder.W * Encoder.H * 4];
+        var decoder = new FrameAssembler();
+        var pixels = new byte[Frame.Bytes];
         try
         {
             for (int i = 1; i <= 120; i++)
             {
-                var frame = encoder.Encode(Scene.Generate(i), i, false);
-                if (!rx.Apply(frame.Packet[4..])) throw new InvalidDataException("Lost frame");
-                rx.Image.CopyPixels(pixels, Encoder.W * 4, 0);
+                using var frame = encoder.Encode(Scene.Generate(i), i, false);
+                if (decoder.Decode(frame.Packet, rx.Sequence) is not { } decoded || !rx.Apply(decoded))
+                    throw new InvalidDataException("Lost frame");
+                frame.Commit();
+                rx.Image.CopyPixels(pixels, Frame.Stride, 0);
                 await child.StandardInput.BaseStream.WriteAsync(pixels, timeout.Token);
             }
             child.StandardInput.Close();

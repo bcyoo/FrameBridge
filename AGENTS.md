@@ -13,7 +13,7 @@
 
 1. 변경 전 현재 시험을 실행하고 비교할 조건을 기록한다. 기존 타일·패딩·순번·복구·짧은 입력 시험을 유지한다.
 2. `pwsh -File ./build.ps1 -Check -Snapshot -Publish`로 Release 빌드, 네이티브 시험, WPF 루프백 및 합성 미리보기를 확인한다. 합성 미리보기만 커밋한다. UI 변경 시 버튼, 단위, 잘림과 상태 전환도 확인한다.
-3. 엔진과 ABI를 바꾸면 `pwsh -File ./interop/check.ps1`로 C++/CLI를 검사하고 Android 두 ABI를 다시 빌드한다. JNI를 변경하면 정상 입력, 패딩, 잘린 버퍼, 종료 후 호출을 검사한다.
+3. 엔진과 ABI를 바꾸면 `pwsh -File ./interop/check.ps1`로 C++/CLI를 검사하고 Android 두 ABI를 `pwsh -File ./android/check.ps1`로 다시 빌드한다. 전체 로컬 검증은 `pwsh -File ./build.ps1 -Check -Snapshot -Publish -Interop -Android -VerifyDemo`로 실행한다. JNI를 변경하면 정상 입력, 패딩, 잘린 버퍼, 종료 후 호출을 검사한다.
 4. 취소·중복 종료·할당 실패·중간 입력 교체·전송 실패·지연된 완료 후의 동작을 검사한다. 대여권, 스레드, 소켓과 핸들이 남지 않아야 한다. 결함 수정에는 재현 시험을 추가한다.
 5. 수치는 시험 입력·모드·표본 수·측정 구간을 함께 기록한다. 호스트 시험과 실기기 결과를 구분하고 미실행 항목은 남겨 둔다.
 6. README, CHANGELOG, 버전별 체크리스트와 실제 지원 범위를 대조한다. 변경 파일에서 개인정보와 산출물을 확인한 다음 커밋한다. 푸시 후 동일 SHA의 자동 시험을 확인한다.

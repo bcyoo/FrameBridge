@@ -16,6 +16,10 @@ extern "C" {
     // Negative return values are errors. A full frame fits into one output slot.
     FB int compare_frame(History*, const uint8_t*, int bytes, int stride, int tile,
                          RectI*, int capacity, bool force_full) noexcept;
+    // One outstanding candidate per history. A discarded ticket never advances the base.
+    FB int prepare_frame(History*, const uint8_t*, int bytes, int stride, int tile,
+                         RectI*, int capacity, bool force_full, uint64_t* ticket) noexcept;
+    FB int finish_frame(History*, uint64_t ticket, bool accepted) noexcept;
     FB void stop_history(History*) noexcept;
     // Destroy only after all calls have returned. SafeHandle enforces this on .NET.
     FB void destroy_history(History*) noexcept;

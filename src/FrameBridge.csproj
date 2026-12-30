@@ -12,6 +12,7 @@
     <PathMap>$(MSBuildProjectDirectory)=/_/FrameBridge</PathMap>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../third-party/*" Link="third-party/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../build/Release/framecore.dll" Link="framecore.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../build/Release/framecore.dll')"/>
   </ItemGroup>
 </Project>

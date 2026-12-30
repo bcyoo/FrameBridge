@@ -1,37 +1,80 @@
-# FrameBridge 동작 원리
+# FrameBridge v0.2 구현과 시험 조건
 
-합성 화면 또는 DXGI·GDI → C++ 타일 비교 → JPEG 선택 → 로컬 TCP → WPF 부분 갱신
+[개발 명세서](specification.md) · [버전별 체크리스트](checklist.md) · [README](../README.md)
 
-## 전송 단위를 정하는 순서
+## 한 장을 표시하기까지
 
-네이티브 엔진은 직전 프레임을 패딩 없는 4바이트 픽셀 배열로 소유합니다. 입력은 호출이 끝날 때까지만 빌립니다. 매 행에서 유효한 바이트만 비교하므로 패딩만 바뀐 경우 전송할 타일이 생기지 않습니다.
+| 순서 | 코드 | 처리 |
+| --- | --- | --- |
+| 1 | [Dashboard](../src/Dashboard.xaml) → [Workspace](../src/Workspace.cs) | 명령을 바인딩한다. 시작할 때 합성 입력 두 장을 처리하고 90ms마다 입력을 요청한다. |
+| 2 | [Scene](../src/Scene.cs) · [DesktopCapture](../src/Interop/DesktopCapture.cs) | 합성 파형은 WPF에서 그린다. 사용자가 주 화면 캡처를 시작하면 작업 스레드에서 DXGI로 읽는다. 시간 초과는 건너뛰고 장치 오류가 나면 GDI를 선택한다. |
+| 3 | [FrameBufferPool](../src/Core/FrameBufferPool.cs) → [FramePipeline](../src/Core/FramePipeline.cs) | 원본 세 장을 캡처·대기·처리에 나눠 쓴다. 더 최신 원본이 도착하면 대기 원본을 반납한다. 처리 중인 원본은 수신 화면 반영까지 보존한다. |
+| 4 | [Encoder](../src/Core/Encoder.cs) → [Native](../src/Interop/Native.cs) → [C++ 엔진](../native/tiles.cpp) | 작업자가 순번을 부여하고 비교 후보와 티켓을 얻는다. 첫 장, 소스·세대 변경, 복구, 전체 전송 모드와 100의 배수 순번은 전체 화면을 사용한다. |
+| 5 | [JPEG](../native/jpeg.cpp) → [Packet](../src/Transport/Packet.cs) → [Wire](../src/Transport/Wire.cs) | JPEG 품질 82, 4:2:0으로 압축한다. 송신 버퍼를 재사용한다. 루프백 수신자가 접속한 상대를 확인하고 길이와 본문을 각각 끝까지 읽는다. 송수신 제한은 3초다. |
+| 6 | [FrameAssembler](../src/Core/FrameAssembler.cs) → [Receiver](../src/Rendering/Receiver.cs) | 준비 버퍼의 유효 영역만 디코딩한다. 전체 검사가 끝나면 WPF Dispatcher에서 WriteableBitmap을 잠그고 해당 영역만 갱신한다. |
+| 7 | [FramePipeline](../src/Core/FramePipeline.cs) → [History](../native/history.h) | 화면 반영이 성공한 경우에만 티켓을 확정한다. 작업자는 다음 입력을 꺼내기 전에 원본 버퍼를 반환한다. |
 
-1. 32×32 타일을 비교하고 같은 행에서 연속으로 바뀐 타일을 한 직사각형으로 합칩니다. 마지막 행과 열은 화면 크기에 맞춰 자릅니다.
-2. 변경 면적이 60% 이상이거나 직사각형 64개를 넘기면 전체 화면을 선택합니다. 두 기준은 이 예제의 초기 설정입니다.
-3. WPF JPEG 인코더로 품질 82를 사용합니다. 부분 전송의 직사각형 헤더와 JPEG를 합친 크기가 전체 패킷보다 크면 전체 전송으로 돌아갑니다.
-4. 수신기는 전체 화면 또는 직전 순번을 기준으로 한 증분만 받습니다. 들어온 모든 직사각형을 검사하고 디코딩한 뒤 UI 스레드에서 WritePixels로 반영합니다.
+### 변경 영역과 전송 비용
 
-## 전송 형식
+[비교 함수](../native/regions.h)는 패딩을 제외한 4바이트 픽셀만 비교한다. 32×32 타일에서 오른쪽 끝이나 맨 아래가 남으면 실제 크기로 자른다. 같은 행에서 연속으로 바뀐 타일은 가로로 합친다. 변경 면적이 60% 이상이거나 65번째 영역이 필요하면 전체 프레임을 만든다.
 
-정수는 모두 little-endian int32입니다. 앞의 4바이트가 가리키는 본문 길이는 12바이트에서 4 MiB 사이입니다.
+기준 측정이 켜져 있으면 같은 원본의 전체 JPEG도 만들고, 부분 패킷이 더 작을 때만 부분 전송을 선택한다. 측정을 끄면 면적과 영역 수로 결정한다. 측정하지 않은 전체 바이트와 절감률은 대시로 표시한다. 이때 부분 전송이 전체보다 클 수 있다.
 
-| 구간 | 값 |
+타일 비교 대상은 직전에 확정된 **무손실 원본**이다. 수신기는 손실 압축을 거친 픽셀을 표시한다. JPEG 원본 바이트를 그대로 복원하는 기능은 없다.
+
+### 중간 프레임이 사라지면
+
+| 상황 | 다음 동작 |
 | --- | --- |
-| 본문 첫 12바이트 | 프레임 순번, 기준 순번, 직사각형 개수 |
-| 각 영역의 20바이트 | 왼쪽, 위, 너비, 높이, JPEG 길이 |
-| 영역별 데이터 | 지정 길이의 JPEG |
+| A 표시 후 B가 대기 중일 때 C 도착 | B를 반납한다. C는 A와 비교하고 A의 다음 순번을 쓴다. |
+| B를 이미 압축한 뒤 전송 또는 표시 취소 | B의 티켓을 폐기한다. 다음 프레임은 전체 화면으로 복원한다. |
+| 기준 순번 누락·중복·역순 | 수신 이미지와 순번을 유지한다. 확정되지 않은 송신 후보를 폐기한다. |
+| 두 번째 JPEG가 손상된 패킷 | 첫 번째 영역도 화면에 쓰지 않는다. 오류가 난 연결은 닫고 일시 정지한다. 재개할 때 새 연결로 전체 화면을 보낸다. |
+| 이전 세대에서 보낸 작업의 늦은 완료 | Dispatcher에서 결과를 거절한다. 네이티브 계층도 활성 티켓과 일치하지 않는 완료 요청을 거절한다. |
+| 종료 중 전송 | 타이머를 해제하고 채널을 닫는다. 진행 중인 작업을 취소한 뒤 대기 버퍼·소켓·SafeHandle을 정리한다. |
 
-기준 순번 0은 전체 프레임입니다. 화면에 변화가 없어도 순번을 유지하기 위해 길이 필드 포함 16바이트를 보냅니다. 비교용 전체 JPEG도 매번 생성합니다. 화면의 지연 시간에는 이 비용이 들어가며 화면 캡처와 왼쪽 오버레이 제작은 제외됩니다.
+## 형식과 메모리
 
-## 플랫폼 검증
+정수는 little-endian int32다. 길이 필드 다음에 본문이 이어진다. 이 형식은 루프백 비교용이며 인터넷에 노출할 수 있는 원격 접속 규격은 아니다.
 
-- Windows UI는 SafeHandle로 네이티브 수명을 관리합니다. 효과를 확인하려면 주 화면에서 테스트용 창만 열고 캡처를 시작하세요. DXGI 출력은 768×432로 축소하며 초기화나 복제에 실패하면 GDI로 전환합니다.
-- Visual Studio 2022의 C++/CLI v143 구성 요소가 있으면 기본 빌드 후 `pwsh -File interop/check.ps1`로 별도 래퍼와 C# 호출을 검사합니다.
-- Android Studio에서 [android](../android)를 열거나 해당 폴더에서 `gradle assembleDebug`를 실행합니다. JDK 17, Gradle 8.10.2, SDK 35, NDK 27.3.13750724, CMake 3.22.1을 사용했습니다. arm64-v8a와 x86_64를 대상으로 JNI 라이브러리를 빌드합니다. 512×288 합성 영상 한 행의 2,048바이트 뒤에 28바이트를 붙였습니다. 화면을 탭하면 일시 정지합니다.
-- FFmpeg가 PATH에 있으면 `dotnet out/FrameBridge.dll --record-demo signal.mp4`로 120프레임, 20fps의 합성 화면을 저장할 수 있습니다. H.264와 AAC 무음 트랙을 사용하며 기존 파일을 덮어쓰지 않습니다. 실화면 녹화 기능은 제공하지 않습니다.
+| 위치 | 값 |
+| --- | --- |
+| 0~3 | 본문 길이 12바이트~4 MiB |
+| 4~15 | 순번, 기준 순번, 영역 개수 0~64 |
+| 영역마다 20바이트 | X, Y, 너비, 높이, JPEG 길이 |
+| 각 영역 헤더 직후 | 지정 길이의 JPEG |
 
-## 다시 확인하기
+기준 0은 전체 화면 한 장, 기준이 양수면 직전 수신 순번을 뜻한다. 변화가 없을 때도 16바이트를 보낸다. 영역의 좌표, 중첩, 길이, JPEG 헤더의 실제 크기, 남은 바이트를 검사한다. 준비 버퍼는 다음 프레임에 재사용하므로 표시가 끝나기 전까지 새 프레임을 디코딩하지 않는다.
 
-`pwsh -File ./build.ps1 -Check`를 실행합니다. [검증 코드](../src/Checks.cs)는 실패하면 0이 아닌 종료 코드를 반환합니다.
+Windows의 768×432 입력 한 장은 1,327,104바이트다. 원본 풀 세 장, 네이티브 기준과 후보 두 장, 복원 준비 한 장에 총 7,962,624바이트가 쓰인다. 송수신 패킷, JPEG 작업 공간, WPF 비트맵, GPU 리소스는 별도다. C++ 비교 엔진은 각 변 최대 8,192픽셀, 두 장 합산 최대 128 MiB까지 받는다. 할당에 실패하면 빈 핸들을 반환한다.
 
-[첫 화면으로 돌아가기](../README.md)
+## 플랫폼별 경계
+
+- **Windows** · WPF는 C ABI와 SafeHandle로 호출한다. [C++/CLI](../interop/wrapper/Bridge.cpp)는 같은 비교 엔진을 호출하는 별도 호환 시험이다.
+- **Android** · [PreviewActivity](../android/src/main/java/lab/frame/PreviewActivity.java)가 [TileSurface](../android/src/main/java/lab/frame/TileSurface.java)를 연다. View 연결 시 [NativeFrameBridge](../android/src/main/java/lab/frame/NativeFrameBridge.java)를 만들고 분리 시 닫는다. [JNI](../native/bridge.cpp)는 직접 버퍼의 position과 remaining 안에서만 읽는다. 512×288의 움직이는 수직선과 행 패딩 28바이트를 사용한다. 탭하면 재생을 멈추거나 다시 시작한다.
+- Android에는 C++ JPEG 구현까지 빌드되며 현재 앱에서 호출하는 기능은 타일 비교다. 캡처 서비스·Binder IPC·기기 간 세션은 후속 범위다.
+- **데모 파일** · [DemoExport](../src/DemoExport.cs)는 합성 수신 화면 120장과 무음 AAC를 FFmpeg로 저장한다. 실제 화면·마이크·시스템 소리는 입력으로 받지 않는다.
+
+## 재현과 회귀 시험
+
+```powershell
+pwsh -File ./build.ps1 -Check -Snapshot -Publish
+pwsh -File ./interop/check.ps1
+pwsh -File ./android/check.ps1 -Offline
+dotnet out/FrameBridge.dll --record-demo signal.mp4
+```
+
+| 검사 | 조건 | v0.2 로컬 실행 결과 |
+| --- | --- | --- |
+| [네이티브](../native/tests.cpp) | 부분 타일, 패딩, 동시 종료, 두 버퍼 할당 실패 주입, 활성 티켓, JPEG 출력 경계 | 매 실행 1,000회 수명 반복 및 경계 시험 통과 |
+| [WPF·TCP](../src/Checks.cs) | 화면 60장, 중복과 누락, 잘린 패킷, 잘못된 JPEG, 취소, 큐 교체, 명령 전환 | 27개 검사 × 10회 통과 |
+| [C++/CLI](../interop/Check.cs) | 배열 고정, 패딩 무시, 스캔과 해제 동시 요청 | 통과 |
+| [Windows 호스트 JVM](../android/checks/lab/frame/BridgeChecks.java) | 직접 버퍼 offset·limit과 마지막 행, 해제 후 호출 | 통과 |
+| Android | SDK 35, NDK 27.3.13750724, CMake 3.22.1, Gradle 8.10.2, JDK 17 | 두 ABI의 디버그 APK 패키징 확인 |
+| FFmpeg · ffprobe | H.264 768×432, 20fps와 무음 AAC 48kHz 스테레오 | 6초·120프레임, 기존 파일 덮어쓰기 거절 |
+
+**수동 확인이 남은 범위** · 실제 모니터의 DXGI 캡처와 GDI 전환은 모의 입력으로 시험했다. 격리된 PC에서 합성 창만 열고 캡처 시작·정지와 장치 전환을 확인한다. Android는 실기기에서 탭과 화면 회전, 앱 종료 후 재실행을 따로 확인한다. 여기에는 실기기 양방향 성능 결과가 포함되지 않는다.
+
+### 참고 문서
+
+[libjpeg-turbo 3.2.2](https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.2.2) · [WriteableBitmap.WritePixels](https://learn.microsoft.com/dotnet/api/system.windows.media.imaging.writeablebitmap.writepixels) · [MSVC 런타임과 이전 JDK의 호환 문제](https://github.com/microsoft/STL/issues/4978)

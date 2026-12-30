@@ -1,0 +1,6 @@
+FrameBridge uses libjpeg-turbo 3.2.2 for JPEG encoding and decoding.
+https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.2.2
+
+This software is based in part on the work of the Independent JPEG Group.
+
+See LICENSE.md and README.ijg in this directory.
