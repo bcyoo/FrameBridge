@@ -1,4 +1,5 @@
-param([string]$Gradle = 'gradle', [switch]$Offline, [switch]$Device)
+param([string]$Gradle = 'gradle', [switch]$Offline, [switch]$Device, [switch]$Release)
+if ($Release -and $Device) {throw 'Use the signed APKs for release validation.'}
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if ($Gradle -eq 'gradle' -and !(Get-Command gradle -CommandType Application -ErrorAction SilentlyContinue)) {
@@ -33,10 +34,15 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $project.FullName -Recurse
     }
     $options = @('-p', $project.FullName, 'assembleDebug', 'assembleDebugAndroidTest', 'testDebugUnitTest')
+    $variant = 'debug'
+    if ($Release) {
+        $variant = 'release'
+        $options = @('-p', $project.FullName,'-PverifyRelease','assembleRelease','assembleReleaseAndroidTest')
+    }
     if ($Offline) { $options += '--offline' }
     & $tool @options
     if ($LASTEXITCODE -ne 0) { throw 'Android build failed' }
-    $apk = Get-ChildItem -LiteralPath (Join-Path $project.FullName 'build/outputs/apk/debug') -Filter '*.apk' |
+    $apk = Get-ChildItem -LiteralPath (Join-Path $project.FullName "build/outputs/apk/$variant") -Filter '*.apk' |
         Select-Object -First 1
     $zip = [IO.Compression.ZipFile]::OpenRead($apk.FullName)
     try {
@@ -46,11 +52,13 @@ try {
         }
     } finally { $zip.Dispose() }
     $outDir = New-Item -ItemType Directory -Path (Join-Path $root artifacts) -Force
-    Copy-Item -LiteralPath $apk.FullName -Destination (Join-Path $outDir.FullName 'FrameBridge-debug.apk')
-    $tests = Get-ChildItem -LiteralPath (Join-Path $project.FullName 'build/outputs/apk/androidTest/debug') -Filter '*.apk' |
+    $appName = if ($Release) {'release-unsigned.apk'} else {'FrameBridge-debug.apk'}
+    $testName = if ($Release) {'release-test-input.apk'} else {'FrameBridge-test.apk'}
+    Copy-Item -LiteralPath $apk.FullName -Destination (Join-Path $outDir.FullName $appName)
+    $tests = Get-ChildItem -LiteralPath (Join-Path $project.FullName "build/outputs/apk/androidTest/$variant") -Filter '*.apk' |
         Select-Object -First 1
     if (!$tests) { throw 'Test APK not found' }
-    Copy-Item -LiteralPath $tests.FullName -Destination (Join-Path $outDir.FullName 'FrameBridge-test.apk')
+    Copy-Item -LiteralPath $tests.FullName -Destination (Join-Path $outDir.FullName $testName)
     if ($Device) {
         # Never approve permissions or start a capture here. Select exactly one USB device.
         $adb = (Get-Command adb -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source

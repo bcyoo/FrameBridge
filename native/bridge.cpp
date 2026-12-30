@@ -82,13 +82,15 @@ extern "C" JNIEXPORT void JNICALL Java_lab_frame_NativeFrameBridge_release(JNIEn
 
 extern "C" JNIEXPORT jint JNICALL Java_lab_frame_NativeFrameBridge_encode(
         JNIEnv* env, jclass, jlong handle, jobject rgba, jint w, jint h, jobject scratch,
-        jobject packet, jint seq, jint base, jlongArray result) {
+        jobject packet, jint seq, jint base, jlongArray result, jboolean fast) {
     if (w <= 0 || w > 1280 || h <= 0 || h > 1280 || !result || env->GetArrayLength(result) < 1) return -1;
     auto* state = reinterpret_cast<History*>(handle);
     uint64_t ticket = 0;
+    if (!state || !((state->width == 768 && state->height == 432) ||
+        (state->width == 1280 && state->height == 720))) return -1;
     int n = fb::mobile::prepare(state, direct(env, rgba, 0, w*h*4), w, h,
-        direct(env, scratch, 0, fb::mobile::bytes), direct(env, packet, 0, fb::mobile::limit),
-        seq, base, ticket);
+        direct(env, scratch, 0, state->width * state->height * 4), direct(env, packet, 0, fb::mobile::limit),
+        seq, base, ticket, fast == JNI_TRUE);
     if (n > 0) {
         jlong out = static_cast<jlong>(ticket);
         env->SetLongArrayRegion(result, 0, 1, &out);
@@ -106,7 +108,7 @@ extern "C" JNIEXPORT jint JNICALL Java_lab_frame_NativeFrameBridge_finish(
 extern "C" JNIEXPORT jboolean JNICALL Java_lab_frame_NativeFrameBridge_decode(
         JNIEnv* env, jclass, jobject packet, jint offset, jint length, jobject pixels,
         jint start, jint width, jint height) {
-    if (width < 1 || width > 768 || height < 1 || height > 432) return JNI_FALSE;
+    if (width < 1 || width > 1280 || height < 1 || height > 720) return JNI_FALSE;
     auto* src = direct(env, packet, offset, length);
     const int count = width * height * 4;
     auto* dst = direct(env, pixels, start, count);

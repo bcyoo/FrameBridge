@@ -4,7 +4,12 @@ namespace FrameBridge;
 
 internal static class Frame
 {
-    internal const int W = 768, H = 432, Stride = W * 4, Bytes = Stride * H;
+    // Immutable for the process lifetime, including the native buffer pool and WPF bitmaps.
+    private static readonly bool Legacy = Environment.GetCommandLineArgs().ElementAtOrDefault(1)
+        is "--sd" or "--record-demo";
+    internal static readonly int W = Legacy ? 768 : 1280, H = Legacy ? 432 : 720;
+    internal static readonly int Stride = W * 4, Bytes = Stride * H;
+    internal static readonly string Size = $"{W} × {H}";
     internal const int TileSize = 32, MaxRegions = 64;
     internal static readonly Tile Whole = new(0, 0, W, H);
 }

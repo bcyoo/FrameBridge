@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Channels;
 
@@ -7,15 +8,24 @@ namespace FrameBridge;
 // The pending item is a private raw copy. A JPEG delta remains in flight until the GPU replies.
 internal sealed class DesktopStream : IAsyncDisposable
 {
-    private sealed record Item(int Generation, byte[]? Pixels)
+    internal volatile Bench? Meter;
+    internal volatile bool Optimized = true;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<byte[]> recycled = new();
+    private sealed record Item(int Generation, byte[]? Pixels, long Input = 0, Bench? Window = null,
+        System.Collections.Concurrent.ConcurrentQueue<byte[]>? Recycle = null)
     {
-        public void Return() { if (Pixels != null) ArrayPool<byte>.Shared.Return(Pixels, true); }
+        public void Return()
+        {
+            if (Pixels == null) return;
+            if (Recycle == null) ArrayPool<byte>.Shared.Return(Pixels, true);
+            else Recycle.Enqueue(Pixels);
+        }
     }
 
     private readonly Channel<Item> queue = Channel.CreateBounded<Item>(new BoundedChannelOptions(1)
     {
         FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = true
-    }, discarded => discarded.Return());
+    }, discarded => { discarded.Window?.Discard(); discarded.Return(); });
     private sealed record Receipt(int Generation, int Sequence, TaskCompletionSource<bool> Done);
     private readonly PeerSession peer;
     private readonly CancellationTokenSource stop;
@@ -51,9 +61,14 @@ internal sealed class DesktopStream : IAsyncDisposable
     {
         if (!Enabled || stop.IsCancellationRequested) return;
         if (full) Interlocked.Exchange(ref needsKey, 1);
-        byte[] pixels = ArrayPool<byte>.Shared.Rent(Frame.Bytes);
+        var window = Meter;
+        long inputTime = window != null ? Stopwatch.GetTimestamp() : 0;
+        window?.Offer();
+        var pool = Optimized ? recycled : null;
+        byte[] pixels = pool == null ? ArrayPool<byte>.Shared.Rent(Frame.Bytes) :
+            pool.TryDequeue(out var buffer) ? buffer : new byte[Frame.Bytes];
         bgra.AsSpan(0, Frame.Bytes).CopyTo(pixels);
-        var input = new Item(generation, pixels);
+        var input = new Item(generation, pixels, inputTime, window, pool);
         if (!queue.Writer.TryWrite(input)) input.Return();
     }
 
@@ -88,7 +103,9 @@ internal sealed class DesktopStream : IAsyncDisposable
                     }
                     int seq = checked(++number);
                     bool force = Interlocked.Exchange(ref needsKey, 0) != 0 || seq % 100 == 0;
-                    using var tx = encoder.Encode(item.Pixels, seq, force, false);
+                    long work = Stopwatch.GetTimestamp();
+                    using var tx = encoder.Encode(item.Pixels, seq, force, false, Optimized);
+                    long packed = Stopwatch.GetTimestamp();
                     var pending = new Receipt(item.Generation, seq, new(TaskCreationOptions.RunContinuationsAsynchronously));
                     waiting = pending;
                     if (item.Generation != generation) continue;
@@ -96,6 +113,7 @@ internal sealed class DesktopStream : IAsyncDisposable
                     bool applied = await pending.Done.Task.WaitAsync(TimeSpan.FromSeconds(6), stop.Token);
                     if (!applied || item.Generation != generation) continue;
                     tx.Commit();
+                    item.Window?.Applied(item.Input, work, packed, tx.Packet.Length, tx.Regions.Length != 0);
                     Interlocked.Increment(ref accepted);
                     if (tx.Packet.Basis == 0) Interlocked.Increment(ref keys);
                     else if (tx.Regions.Length > 0) Interlocked.Increment(ref deltas);
@@ -109,6 +127,7 @@ internal sealed class DesktopStream : IAsyncDisposable
         {
             queue.Writer.TryComplete();
             while (queue.Reader.TryRead(out var item)) item.Return();
+            while (recycled.TryDequeue(out var pixels)) Array.Clear(pixels);
         }
     }
 

@@ -20,12 +20,13 @@ internal static class Scene
         var visual = new DrawingVisual();
         using (var d = visual.RenderOpen())
         {
+            if (Frame.W != 768) d.PushTransform(new ScaleTransform(Frame.W / 768d, Frame.H / 432d));
             d.DrawRectangle(new SolidColorBrush(Color.FromRgb(9, 23, 37)), null, new Rect(0, 0, 768, 432));
             var grid = new Pen(new SolidColorBrush(Color.FromRgb(28, 51, 69)), 1);
             for (int i = 0; i < 768; i += 32) d.DrawLine(grid, new Point(i, 0), new Point(i, 432));
             for (int i = 0; i < 432; i += 32) d.DrawLine(grid, new Point(0, i), new Point(768, i));
             DrawLabel(d, "SIGNAL    /    02", 34, 30, 22, Brushes.Aquamarine);
-            DrawLabel(d, "SYNTHETIC   •   768 × 432", 460, 34, 18, Brushes.LightSteelBlue);
+            DrawLabel(d, "SYNTHETIC   •   " + Frame.Size, 460, 34, 18, Brushes.LightSteelBlue);
             DrawLabel(d, "00     01     02     03     04     05     06     07     08", 34, 382, 20, Brushes.LightSteelBlue);
             double Y(int x) => 218 + Math.Sin(x / 48d) * 63 + Math.Cos(x / 17d) * 25;
             var line = new Pen(Brushes.Aquamarine, 4);
@@ -39,6 +40,7 @@ internal static class Scene
             d.DrawLine(new Pen(Brushes.White, 2), new Point(sample, 91), new Point(sample, 357));
             d.DrawEllipse(Brushes.Aquamarine, new Pen(Brushes.White, 4), new Point(sample, Y(sample)), 11, 11);
             DrawLabel(d, $"#{tick:0000}", 40, 82, 26, Brushes.White);
+            if (Frame.W != 768) d.Pop();
         }
         var target = new RenderTargetBitmap(Frame.W, Frame.H, 96, 96, PixelFormats.Pbgra32);
         target.Render(visual);
@@ -54,12 +56,12 @@ internal static class Scene
         var visual = new DrawingVisual();
         using (var d = visual.RenderOpen())
         {
-            d.DrawImage(BitmapSource.Create(768, 432, 96, 96, PixelFormats.Bgr32, null, input, 3072), new Rect(0, 0, 768, 432));
+            d.DrawImage(BitmapSource.Create(Frame.W, Frame.H, 96, 96, PixelFormats.Bgr32, null, input, Frame.Stride), new Rect(0, 0, Frame.W, Frame.H));
             var shade = new SolidColorBrush(Color.FromArgb(45, 255, 187, 51));
             foreach (var tile in regions)
                 d.DrawRectangle(shade, new Pen(Brushes.Gold, 1.6), new Rect(tile.X, tile.Y, tile.W, tile.H));
         }
-        var bmp = new RenderTargetBitmap(768, 432, 96, 96, PixelFormats.Pbgra32);
+        var bmp = new RenderTargetBitmap(Frame.W, Frame.H, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(visual);
         return bmp;
     }

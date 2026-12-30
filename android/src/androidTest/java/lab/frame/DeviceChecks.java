@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** An isolated test APK. This runner never requests a MediaProjection token. */
+/** Only explicit duplex and bench modes open the system dialog for manual consent. */
 public final class DeviceChecks extends Instrumentation {
     private Bundle options;
     @Override public void onCreate(Bundle arguments) { options = arguments; start(); }

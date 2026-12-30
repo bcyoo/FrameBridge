@@ -14,6 +14,8 @@ if(WIN32)
     target_link_libraries(framecore PRIVATE d3d11 dxgi gdi32 user32 windowsapp)
 elseif(ANDROID)
     target_sources(framecore PRIVATE bridge.cpp)
+    # The unoptimised NEON intrinsics in a debug APK obscure the real cost of the scan.
+    target_compile_options(framecore PRIVATE -O2)
 endif()
 if(NOT ANDROID)
     enable_testing()

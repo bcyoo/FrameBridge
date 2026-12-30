@@ -22,7 +22,10 @@ if ((Get-FileHash $native).Hash -ne (Get-FileHash 'build/Release/framecore.dll')
     throw 'The output contains a different native build. Close running instances and rebuild.'
 }
 $entry = Join-Path $out 'FrameBridge.dll'
-if ($Check) { Invoke-Checked dotnet @($entry,'--check') }
+if ($Check) {
+    Invoke-Checked dotnet @($entry,'--check')
+    Invoke-Checked dotnet @($entry,'--sd','--check')
+}
 if ($LiveCheck) { Invoke-Checked dotnet @($entry,'--check-capture') }
 if ($Snapshot) { Invoke-Checked dotnet @($entry,'--snapshot','docs/preview.png') }
 if ($Interop) { Invoke-Checked pwsh @('-NoProfile','-File','interop/check.ps1') }

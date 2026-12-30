@@ -18,12 +18,13 @@ import static android.opengl.GLES20.*;
 public final class PeerView extends GLSurfaceView implements GLSurfaceView.Renderer {
     interface Probe { void drawn(int x, int y, int w, int h, boolean full); }
     volatile Probe probe;
+    volatile MobileStream.Sample meter;
     volatile int fullCount, deltaCount, stopCount;
     private volatile boolean ready;
     private volatile PeerLink current;
     private volatile int last, generation;
     private int ended;
-    private int texture, program, vertex, left, bottom, width, height;
+    private int textureWidth, texture, program, vertex, left, bottom, width, height;
     private boolean valid;
     private final FloatBuffer quad = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder())
             .asFloatBuffer().put(new float[]{-1,-1, 1,-1, -1,1, 1,1});
@@ -78,6 +79,8 @@ public final class PeerView extends GLSurfaceView implements GLSurfaceView.Rende
             link.control(PeerLink.KEY, PeerLink.DESKTOP, epoch, seq);
             return;
         }
+        MobileStream.Sample window = meter;
+        long begin = System.nanoTime();
         int previous = epoch == generation ? last : 0;
         if (!decoder.decode(data, size, seq, previous)) {
             link.control(PeerLink.KEY, PeerLink.DESKTOP, epoch, seq);
@@ -87,11 +90,15 @@ public final class PeerView extends GLSurfaceView implements GLSurfaceView.Rende
         if (!pending.compareAndSet(null, job)) throw new IOException("Concurrent delivery");
         requestRender();
         try {
-            if (!job.done.await(3, TimeUnit.SECONDS)) throw new IOException("GL timeout");
+            if (!job.done.await(3, TimeUnit.SECONDS)) {
+                pending.compareAndSet(job, null);
+                throw new IOException("GL timeout");
+            }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException(interrupted);
         }
+        if (window != null && job.applied && decoder.count != 0) window.display(begin);
         link.control(job.applied ? PeerLink.ACK : PeerLink.KEY, PeerLink.DESKTOP, epoch, seq);
     }
 
@@ -129,7 +136,7 @@ public final class PeerView extends GLSurfaceView implements GLSurfaceView.Rende
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, PeerLink.W, PeerLink.H, 0, GL_RGBA, GL_UNSIGNED_BYTE, null);
+        textureWidth = 0;
         glClearColor(.047f, .075f, .11f, 1);
     }
 
@@ -155,6 +162,10 @@ public final class PeerView extends GLSurfaceView implements GLSurfaceView.Rende
                 if (job.link != current || !ready || job.epoch < generation ||
                         (frame.basis != 0 && (!valid || frame.basis != last || job.epoch != generation))) return;
                 glBindTexture(GL_TEXTURE_2D, texture);
+                if (textureWidth != frame.width) {
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, frame.width, frame.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, null);
+                    textureWidth = frame.width;
+                }
                 for (int i=0; i<frame.count*5; i+=5) {
                     int[] b = frame.boxes;
                     frame.rgba.position(b[i+4]);

@@ -12,6 +12,7 @@ internal sealed class PeerSession(SslStream stream, long id, CancellationToken l
     public const int Desktop = 1, Mobile = 2;
     private const int Header = 28;
     private readonly SemaphoreSlim writer = new(1);
+    internal volatile bool Coalesce = true;
     public long Id => id;
     public string Code => (id & 0xffffff).ToString("X6");
     public Func<int, int, int, ReadOnlyMemory<byte>, Task>? Receive { get; set; }
@@ -58,6 +59,21 @@ internal sealed class PeerSession(SslStream stream, long id, CancellationToken l
         await writer.WaitAsync(limit.Token).ConfigureAwait(false);
         try
         {
+            // Keep the envelope with a small JPEG rather than forcing an extra TLS write.
+            // A large keyframe still streams directly, without a second full image copy.
+            if (Coalesce && body.Length is > 0 and <= 65508)
+            {
+                int length = Header + body.Length;
+                var record = System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+                try
+                {
+                    header.CopyTo(record, 0);
+                    body.CopyTo(record.AsMemory(Header));
+                    await stream.WriteAsync(record.AsMemory(0,length), limit.Token).ConfigureAwait(false);
+                }
+                finally { System.Buffers.ArrayPool<byte>.Shared.Return(record, true); }
+                return;
+            }
             await stream.WriteAsync(header, limit.Token).ConfigureAwait(false);
             if (!body.IsEmpty) await stream.WriteAsync(body, limit.Token).ConfigureAwait(false);
         }

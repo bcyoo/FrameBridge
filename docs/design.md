@@ -1,4 +1,4 @@
-# FrameBridge v0.8 구현과 시험 조건
+# FrameBridge v0.9 구현과 시험 조건
 
 [개발 명세서](specification.md) · [버전별 체크리스트](checklist.md) · [README](../README.md)
 
@@ -22,7 +22,7 @@ flowchart TB
 
 **연결과 동의**　[Workspace](../src/Peer/Pairing.cs)의 명령이 [PeerServer](../src/Peer/PeerServer.cs)를 열면 [PeerLink](../android/src/main/java/lab/frame/PeerLink.java)가 PC의 임시 인증서 지문 앞 16자리를 확인한다. 사용자가 양쪽 확인 번호를 대조하고 PC에서 승인한다. 연결 자체로 화면을 공유하지 않는다. 송신은 각각 켠다.
 
-**통신**　한 TCP 연결에 TLS 1.2 이상을 사용한다. 처음에 28바이트로 규격을 대조한다. 승인 후에는 [PeerSession](../src/Peer/PeerSession.cs)이 메시지마다 28바이트 헤더를 읽는다. 종류·세션 번호·방향·세대·순번·페이로드 길이 순서다. 세션 번호는 64비트, 나머지는 32비트로 big-endian이다. 송신 시 헤더와 본문 사이에 다른 메시지가 끼지 않도록 직렬화한다. 두 방향은 네트워크 연결 하나를 공유하므로 지연과 대역폭의 영향도 공유한다.
+**통신**　한 TCP 연결에 TLS 1.2 이상을 사용한다. 처음에 28바이트로 규격을 대조한다. 승인 후에는 [PeerSession](../src/Peer/PeerSession.cs)이 메시지마다 28바이트 헤더를 읽는다. 종류·세션 번호·방향·세대·순번·페이로드 길이 순서다. 세션 번호는 64비트, 나머지는 32비트로 big-endian이다. 송신 시 헤더와 본문 사이에 다른 메시지가 끼지 않도록 직렬화한다. PC에서는 본문이 1~65,508바이트면 헤더와 묶어 한 번에 쓴다. 두 방향은 네트워크 연결 하나를 공유하므로 지연과 대역폭의 영향도 공유한다.
 
 **Windows → Android**　[DesktopStream](../src/Peer/DesktopStream.cs)은 캡처 원본의 사본을 한 장만 대기시킨다. Android의 [TileDecoder](../android/src/main/java/lab/frame/TileDecoder.java)가 영역과 기준을 검사한다. [PeerView](../android/src/main/java/lab/frame/PeerView.java)는 GL 스레드에서 텍스처의 변경 영역을 갱신하고 그리기 호출이 성공하면 ACK를 보낸다. 표면을 재생성하면 전체 프레임을 요청한다.
 
@@ -34,7 +34,7 @@ flowchart TB
 
 | 순서 | 코드 | 처리 |
 | --- | --- | --- |
-| 1 | [Dashboard](../src/Dashboard.xaml) → [Workspace](../src/Workspace.cs) | 명령을 바인딩한다. 시작할 때 합성 입력 두 장을 처리하고 90ms마다 입력을 요청한다. |
+| 1 | [Dashboard](../src/Dashboard.xaml) → [Workspace](../src/Workspace.cs) | 명령을 바인딩한다. 시작할 때 합성 입력 두 장을 처리하고 36ms마다 입력을 요청한다. |
 | 2 | [Scene](../src/Scene.cs) · [DesktopCapture](../src/Interop/DesktopCapture.cs) | 합성 파형은 WPF에서 그린다. 사용자가 [모니터 또는 창](windows-capture.md)을 선택해 시작하면 전용 MTA 스레드에서 DXGI·WGC·GDI 중 허용된 경로를 실행한다. |
 | 3 | [FrameBufferPool](../src/Core/FrameBufferPool.cs) → [FramePipeline](../src/Core/FramePipeline.cs) | 원본 세 장을 캡처·대기·처리에 나눠 쓴다. 더 최신 원본이 도착하면 대기 원본을 반납한다. 처리 중인 원본은 수신 화면 반영까지 보존한다. |
 | 4 | [Encoder](../src/Core/Encoder.cs) → [Native](../src/Interop/Native.cs) → [C++ 엔진](../native/tiles.cpp) | 작업자가 순번을 부여하고 비교 후보와 티켓을 얻는다. 첫 장, 소스·세대 변경, 복구, 전체 전송 모드와 100의 배수 순번은 전체 화면을 사용한다. |
@@ -72,9 +72,9 @@ JPEG 패킷 내부의 정수는 little-endian int32다. 길이 필드 다음에 
 | 영역마다 20바이트 | X, Y, 너비, 높이, JPEG 길이 |
 | 각 영역 헤더 직후 | 지정 길이의 JPEG |
 
-기준 0은 전체 화면 한 장, 기준이 양수면 직전 수신 순번을 뜻한다. 변화가 없을 때도 16바이트를 보낸다. 영역의 좌표, 중첩, 길이, JPEG 헤더의 실제 크기, 남은 바이트를 검사한다. 준비 버퍼는 다음 프레임에 재사용하므로 표시가 끝나기 전까지 새 프레임을 디코딩하지 않는다.
+기준 0은 전체 화면 한 장, 기준이 양수면 직전 수신 순번을 뜻한다. 비교 후 변경 영역이 비어 있는 패킷은 본문 16바이트다. Android는 캡처 시점에 입력이 같고 크기 변경·복구 요청도 없는 경우 송신 큐에 넣기 전 생략한다. 영역의 좌표, 중첩, 길이, JPEG 헤더의 실제 크기, 남은 바이트를 검사한다. 준비 버퍼는 다음 프레임에 재사용하므로 표시가 끝나기 전까지 새 프레임을 디코딩하지 않는다.
 
-Windows의 768×432 입력 한 장은 1,327,104바이트다. 원본 풀 세 장, 네이티브 기준과 후보 두 장, 복원 준비 한 장에 총 7,962,624바이트가 쓰인다. 송수신 패킷, JPEG 작업 공간, WPF 비트맵, GPU 리소스는 별도다. C++ 비교 엔진은 각 변 최대 8,192픽셀, 두 장 합산 최대 128 MiB까지 받는다. 할당에 실패하면 빈 핸들을 반환한다.
+Windows의 기본 1280×720 입력 한 장은 3,686,400바이트다. 원본 풀 세 장, 네이티브 기준과 후보 두 장, 복원 준비 한 장에 총 22,118,400바이트가 쓰인다. `--sd`에서는 768×432 한 장에 1,327,104바이트, 여섯 장에 7,962,624바이트다. 송수신 패킷, JPEG 작업 공간, WPF 비트맵, GPU 리소스는 별도다. C++ 비교 엔진은 각 변 최대 8,192픽셀, 두 장 합산 최대 128 MiB까지 받는다. 할당에 실패하면 빈 핸들을 반환한다.
 
 ## 플랫폼별 경계
 
@@ -95,7 +95,7 @@ dotnet out/FrameBridge.dll --record-demo signal.mp4
 | 검사 | 조건 | 로컬 실행 결과 |
 | --- | --- | --- |
 | [네이티브](../native/tests.cpp) | 부분 타일, 패딩, 동시 종료, 두 버퍼 할당 실패 주입, 활성 티켓, JPEG 출력 경계 | 매 실행 1,000회 수명 반복 및 경계 시험 통과 |
-| [WPF·TCP](../src/Checks.cs) | 합성 화면 60장, 순번과 복구, 취소, 큐 교체, 명령 전환, TLS, 방향별 수신 확인 | 53개 검사 통과 |
+| [WPF·TCP](../src/Checks.cs) | 합성 화면 60장, 순번과 복구, 취소, 큐 교체, 명령 전환, TLS, 방향별 수신 확인 | 1280×720 및 768×432에서 각각 53개 검사 통과 |
 | [실제 Windows 화면](windows-capture.md) | `-LiveCheck`로 모니터 3대와 테스트 창에서 수신 색상·수명 대조 | v0.3에서 모니터 9개 조합, 창 크기 변경과 최소화·복원·종료 통과 |
 | [C++/CLI](../interop/Check.cs) | 배열 고정, 패딩 무시, 스캔과 해제 동시 요청 | 통과 |
 | [Windows 호스트 JVM](../android/checks/lab/frame/BridgeChecks.java) | 직접 버퍼 offset·limit, 마지막 행, 픽셀 간격, 겹친 출력과 해제 후 호출 | 통과 |

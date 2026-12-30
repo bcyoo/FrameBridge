@@ -2,6 +2,8 @@
 #include "windows/fit.h"
 #include "jpeg.h"
 #include "history.h"
+#include "mobile.h"
+#include "regions.h"
 #include <algorithm>
 #include <array>
 #include <thread>
@@ -11,6 +13,31 @@
 #include <vector>
 
 static void require(bool ok) { if (!ok) throw std::runtime_error("frame invariant"); }
+
+static void parity() {
+    for (const auto [w,h] : {std::pair{1280,720}, {768,432}, {103,53}}) {
+        const int stride = 4*w+7;
+        std::vector<uint8_t> a(stride*h, 1), b(a);
+        for (int n=0; n<72; ++n) {
+            if (n == 1) a[stride*(h-1) + 4*w - 1] ^= 1;
+            if (n > 1) a[((n*37)%h)*stride+(n*89)%(w*4)] ^= 1;
+            a[n%h*stride+w*4] ^= 1; // padding must not participate
+            RectI plain[64]{}, fast[64]{};
+            const fb::FrameView x{a.data(),w,h,stride}, y{b.data(),w,h,stride};
+            const int count = fb::regions(x,y,32,plain,64,false,false);
+            require(count == fb::regions(x,y,32,fast,64,false,true));
+            require(std::memcmp(plain,fast,count*sizeof(RectI)) == 0);
+        }
+    }
+    std::vector<uint8_t> src(1280*1280*4), a(fb::mobile::bytes), b(a.size(), 77);
+    for (size_t i=0; i<src.size(); ++i) src[i] = uint8_t(i*29 + i/7);
+    for (const auto [w,h] : {std::pair{1280,800}, {800,1280}, {1280,720}, {721,399}, {1,46}}) {
+        fb::mobile::fit(src.data(),w,h,a.data(),1280,720,false);
+        fb::mobile::fit(src.data(),w,h,b.data(),1280,720,true);
+        require(a==b);
+    }
+    std::cout << "PASS  tile scan and aspect fit parity\n";
+}
 
 static void transactions() {
     require(History::create(4, 4, [](size_t) { return History::Pixels{}; }) == nullptr);
@@ -92,6 +119,7 @@ static void orientation() {
 
 int main() {
     orientation();
+    parity();
     transactions();
     codec();
     constexpr int w = 103, h = 53, stride = 432;

@@ -8,7 +8,7 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
 {
     private readonly Receiver receiver = new();
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(90) };
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(36) };
     private readonly FrameBufferPool buffers = new();
     private readonly FramePipeline pipeline;
     private CaptureWorker? worker;
@@ -27,7 +27,7 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
     public ImageSource Right => mobileStatus != null && mobile != null ? mobile.Display.Image : receiver.Image;
     public string Tiles { get; private set; } = "";
     public string Received { get; private set; } = "";
-    public string SourceName { get; private set; } = "SYNTHETIC   /   768 × 432";
+    public string SourceName { get; private set; } = "SYNTHETIC   /   " + Frame.Size;
     public string PlayLabel => paused ? "다시 시작" : "일시 정지";
     public string ModeLabel => full ? "부분 전송으로 전환" : "전체 전송으로 전환";
     public string CaptureLabel => screen ? "캡처 종료" : "캡처 시작";
@@ -103,7 +103,7 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
         if (closing || paused) return false;
         int epoch = generation;
         FrameBufferPool.Lease? lease = buffers.Rent();
-        string name = "SYNTHETIC   /   768 × 432";
+        string name = "SYNTHETIC   /   " + Frame.Size;
         try
         {
             if (screen)

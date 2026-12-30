@@ -16,9 +16,11 @@ final class NativeFrameBridge implements AutoCloseable {
                                    int outputOffset, int outputLength, int[] boxes);
     private static native void release(long handle);
     private static native int encode(long handle, ByteBuffer source, int w, int h, ByteBuffer scratch,
-                                     ByteBuffer packet, int seq, int base, long[] ticket);
+                                     ByteBuffer packet, int seq, int base, long[] ticket, boolean fast);
     private static native int finish(long handle, long ticket, boolean applied);
     private final long[] pending = new long[1];
+
+    boolean optimized = true;
 
     // Private, non-overlapping, full-capacity buffers supplied by the sender, not Image planes.
     synchronized int prepare(ByteBuffer source, int w, int h, ByteBuffer scratch,
@@ -28,7 +30,7 @@ final class NativeFrameBridge implements AutoCloseable {
                 || packet.isReadOnly() || scratch.position() != 0 || packet.position() != 0 ||
                 scratch.limit() != scratch.capacity() || packet.limit() != packet.capacity())
             throw new IllegalArgumentException("Invalid encoder buffers");
-        int length = encode(history, source, w, h, scratch, packet, seq, base, pending);
+        int length = encode(history, source, w, h, scratch, packet, seq, base, pending, optimized);
         if (length <= 0) throw new IllegalArgumentException("Mobile encoding failed");
         return length;
     }

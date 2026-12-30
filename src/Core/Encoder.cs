@@ -53,12 +53,12 @@ internal sealed class Encoder : IDisposable
         if (accepted != 0) lastAccepted = accepted;
     }
 
-    public Candidate Encode(byte[] bgra, int sequence, bool full, bool measure = true)
+    public Candidate Encode(byte[] bgra, int sequence, bool full, bool measure = true, bool optimized = true)
     {
         if (sequence <= lastAccepted) throw new ArgumentOutOfRangeException(nameof(sequence));
         bool reset = full || needsKey || sequence != lastAccepted + 1;
-        int count = Native.prepare_frame(history, bgra, bgra.Length, Frame.Stride, Frame.TileSize,
-            tiles, tiles.Length, reset, out ulong ticket);
+        int count = Native.prepare_frame_mode(history, bgra, bgra.Length, Frame.Stride, Frame.TileSize,
+            tiles, tiles.Length, reset, out ulong ticket, optimized);
         if (count < 0) throw new InvalidDataException($"Frame rejected ({count})");
         try
         {

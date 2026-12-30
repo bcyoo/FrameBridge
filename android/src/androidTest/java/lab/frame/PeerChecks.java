@@ -36,7 +36,12 @@ final class PeerChecks {
             await(() -> label(R.id.linkState).startsWith("TLS"), 8000, "Reconnect");
             if ("window".equals(options.getString("mode"))) verifyWindow();
             else if ("mobile".equals(options.getString("mode"))) verifyMobile();
-            else if ("duplex".equals(options.getString("mode"))) verifyDuplex(pin);
+            else if ("tune".equals(options.getString("mode"))) {
+                verifyWindow();
+                for (String phase : new String[]{"base1","fast1","fast2","base2"})
+                    measure(phase,activity.findViewById(R.id.remote),activity.sender());
+            }
+            else if ("duplex".equals(options.getString("mode")) || "bench".equals(options.getString("mode"))) verifyDuplex(pin);
             else SystemClock.sleep(400);
         } finally {
             test.runOnMainSync(activity::finishAndRemoveTask);
@@ -59,9 +64,34 @@ final class PeerChecks {
         SystemClock.sleep(850);
     }
 
+    private void measure(String name, PeerView view, MobileStream sender) throws Exception {
+        boolean optimized = !name.startsWith("base");
+        sender.optimized = optimized;
+        step(optimized ? "optimized" : "reference");
+        SystemClock.sleep(1800);
+        MetricWindow window = new MetricWindow();
+        sender.meter = view.meter = window;
+        step("begin-" + name);
+        long start = SystemClock.elapsedRealtime();
+        try {
+            for (int i=0; i<32; i++) {
+                window.sample();
+                SystemClock.sleep(Math.max(1, start+(i+1)*250L-SystemClock.elapsedRealtime()));
+            }
+        } finally {
+            sender.meter = view.meter = null;
+            step("finish");
+        }
+        Bundle report = new Bundle();
+        report.putString("metric",window.result(name));
+        test.sendStatus(1,report);
+    }
+
     private void verifyDuplex(String pin) throws Exception {
         verifyWindow();
         PeerView view = activity.findViewById(R.id.remote);
+        boolean bench = "bench".equals(options.getString("mode"));
+        if (bench) measure("pc",view,activity.sender());
         int original = activity.getRequestedOrientation();
         AtomicReference<android.app.Dialog> scene = new AtomicReference<>();
         try {
@@ -104,10 +134,17 @@ final class PeerChecks {
             int ended = view.stopCount;
             step("pc-stop");
             await(() -> view.stopCount > ended, 4000, "Desktop end");
+            if (bench) measure("mobile",view,sender);
             int active = sender.applied, resume = view.fullCount;
             await(() -> sender.applied >= active+8, 5000, "Mobile stopped with desktop");
             step("pc-start");
             await(() -> view.fullCount > resume, 5000, "Desktop restart");
+            if (bench) {
+                for (String phase : new String[]{"base1","fast1","fast2","base2"})
+                    measure(phase,view,sender);
+                sender.optimized = true;
+                step("optimized");
+            }
             SystemClock.sleep(700);
             step("drop");
             await(() -> label(R.id.connect).equals(activity.getString(R.string.connect)), 7000, "Transport loss");

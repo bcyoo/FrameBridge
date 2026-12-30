@@ -21,6 +21,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--sd", ..]) args = args[1..];
         // The apphost has a manifest. dotnet FrameBridge.dll also needs physical monitor coordinates.
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 15063)) SetProcessDpiAwarenessContext(-4);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -35,13 +36,19 @@ internal static class Program
             bool batch = args.Length > 0;
             try
             {
+                if (args is ["--soak", var seconds] && int.TryParse(seconds, out int duration))
+                {
+                    await Soak.Run(duration);
+                    app.Shutdown(0);
+                    return;
+                }
                 if (args is ["--check"])
                 {
                     await Checks.Run();
                     app.Shutdown(0);
                     return;
                 }
-                if (args is ["--device-check"] or ["--device-check", "window" or "mobile" or "duplex"])
+                if (args is ["--device-check"] or ["--device-check", "window" or "mobile" or "duplex" or "bench" or "tune"])
                 {
                     await DeviceCheck.Run(args.Length == 2 ? args[1] : "pair");
                     app.Shutdown(0);

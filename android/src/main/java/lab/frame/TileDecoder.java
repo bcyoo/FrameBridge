@@ -7,7 +7,14 @@ import java.nio.ByteOrder;
 /** The TLS reader is the sole owner until the GL thread accepts or rejects the entire frame. */
 final class TileDecoder {
     private final ByteBuffer packet = ByteBuffer.allocateDirect(PeerLink.LIMIT).order(ByteOrder.LITTLE_ENDIAN);
-    final ByteBuffer rgba = ByteBuffer.allocateDirect(PeerLink.W * PeerLink.H * 4);
+    final ByteBuffer rgba;
+    final int width, height;
+
+    TileDecoder(PeerLink link) {
+        width = link.width;
+        height = link.height;
+        rgba = ByteBuffer.allocateDirect(width*height*4);
+    }
     final int[] boxes = new int[64 * 5];
     int count, basis;
 
@@ -27,9 +34,9 @@ final class TileDecoder {
             if (packet.remaining() < 20) throw new IOException("Truncated tile");
             int x = packet.getInt(), y = packet.getInt(), w = packet.getInt(), h = packet.getInt();
             int length = packet.getInt();
-            if (w <= 0 || h <= 0 || w > PeerLink.W || h > PeerLink.H ||
-                    x < 0 || y < 0 || x > PeerLink.W-w || y > PeerLink.H-h ||
-                    (basis == 0 && (w != PeerLink.W || h != PeerLink.H)) ||
+            if (w <= 0 || h <= 0 || w > width || h > height ||
+                    x < 0 || y < 0 || x > width-w || y > height-h ||
+                    (basis == 0 && (w != width || h != height)) ||
                     length < 4 || length > packet.remaining()) throw new IOException("Invalid bounds");
             for (int j = 0; j < i; j += 5)
                 if (x < boxes[j]+boxes[j+2] && x+w > boxes[j] &&

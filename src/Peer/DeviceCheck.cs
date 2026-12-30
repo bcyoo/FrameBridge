@@ -39,13 +39,16 @@ internal static class DeviceCheck
         var confirmations = Channel.CreateBounded<string>(3);
         var token = timeout.Token;
         int approvals = 0, connected = 0;
-        bool duplex = mode == "duplex";
+        bool duplex = mode is "duplex" or "bench";
+        bool tuning = mode == "tune";
+        int windows = 0, android = 0;
         var ui = System.Windows.Application.Current.Dispatcher;
-        var proof = new ReportProof();
+        var proof = new ReportProof(mode == "duplex");
         PeerSession? active = null;
         MobileReceiver? firstMobile = null;
         DesktopStream? firstDesktop = null;
         DesktopStream? desktop = null;
+        using var sampler = new System.Threading.Timer(_ => desktop?.Meter?.Sample(), null, 0, 250);
         MobileReceiver? mobile = null;
         bool colors = false;
         Task window = Task.CompletedTask;
@@ -63,7 +66,7 @@ internal static class DeviceCheck
                 connected++;
                 if (connected < 2) return;
                 active = peer;
-                if (duplex || mode == "window")
+                if (duplex || mode == "window" || tuning)
                 {
                     var sender = desktop = new DesktopStream(peer);
                     firstDesktop ??= sender;
@@ -75,7 +78,7 @@ internal static class DeviceCheck
                     window = System.Windows.Application.Current.Dispatcher.InvokeAsync(
                         () => TestWindow.Send(sender, peer.Lifetime)).Task.Unwrap();
                 }
-                if (duplex || mode == "mobile")
+                if (duplex || mode == "mobile" || tuning)
                 {
                     var receiver = mobile = await System.Windows.Application.Current.Dispatcher.InvokeAsync(
                         () => new MobileReceiver(peer, frame =>
@@ -83,8 +86,8 @@ internal static class DeviceCheck
                             if (frame == null) return;
                             if (duplex) { proof.Inspect(mobile!.Display.Image); return; }
                             if (frame.Basis != 0) return;
-                            int red = 330 * Frame.Stride + 100 * 4;
-                            int blue = 330 * Frame.Stride + 650 * 4;
+                            int red = Frame.H*77/100 * Frame.Stride + Frame.W/8 * 4;
+                            int blue = Frame.H*77/100 * Frame.Stride + 7*Frame.W/8 * 4;
                             colors |= frame.Pixels[red+2] > 200 && frame.Pixels[red] < 150 &&
                                       frame.Pixels[blue] > 190 && frame.Pixels[blue+2] < 150;
                         }));
@@ -108,26 +111,50 @@ internal static class DeviceCheck
         {
             if (await Task.WhenAny(pin.Task, running) == running) await running;
             string code = await pin.Task.WaitAsync(token);
+            string app = Environment.GetEnvironmentVariable("FB_DEVICE_RELEASE") == "1"
+                ? "lab.frame.simulator.release" : "lab.frame.simulator";
             using var test = Adb("shell am instrument -w -r -e mode " + mode + " -e peer " + code
-                + " lab.frame.simulator.test/lab.frame.DeviceChecks");
+                + " " + app + ".test/lab.frame.DeviceChecks");
             using var close = token.Register(() => { if (!test.HasExited) test.Kill(); });
             bool passed = false;
             while (await test.StandardOutput.ReadLineAsync(token) is { } line)
             {
                 if (line.StartsWith("INSTRUMENTATION_STATUS: confirm="))
                     confirmations.Writer.TryWrite(line.Split('=')[1].Trim());
-                else if (duplex && line.StartsWith("INSTRUMENTATION_STATUS: step="))
+                else if ((duplex || tuning) && line.StartsWith("INSTRUMENTATION_STATUS: step="))
                 {
                     string step = line.Split('=')[1].Trim();
+                    if ((tuning || mode == "bench") && desktop != null && mobile != null && active != null)
+                    {
+                        if (step is "optimized" or "reference")
+                        {
+                            active.Coalesce = step == "optimized";
+                            desktop.Optimized = tuning || active.Coalesce;
+                        }
+                        if (step.StartsWith("begin-")) mobile.Meter = desktop.Meter = new Bench(step[6..]);
+                        if (step == "finish" && desktop.Meter is { } meter)
+                        {
+                            desktop.Meter = mobile.Meter = null;
+                            Console.WriteLine(meter.Summary());
+                            windows++;
+                        }
+                    }
                     if (step is "pc-stop" or "pc-start") await ui.InvokeAsync(() => desktop?.Enable(step == "pc-start"));
                     if (step == "drop") active?.Disconnect();
-                    Console.WriteLine($"step={step} WGC {desktop?.Keys}/{desktop?.Deltas} WPF {mobile?.Keys}/{mobile?.Deltas}/{mobile?.Stops} card {proof.Saved}/{proof.Portrait}/{proof.Restored}");
+                    Console.WriteLine($"step={step} WGC {desktop?.Keys}/{desktop?.Deltas} WPF {mobile?.Keys}/{mobile?.Deltas}/{mobile?.Stops} card {proof.Matched}/{proof.Portrait}/{proof.Restored}");
                     Console.Out.Flush();
+                }
+                else if ((tuning || mode == "bench") && line.StartsWith("INSTRUMENTATION_STATUS: metric=android,"))
+                {
+                    Console.WriteLine("RESULT " + line.Split('=')[1].Trim());
+                    android++;
                 }
                 else if (line.Contains("peer=PASS")) passed = true;
                 else if (line.Contains("failure=") || line.Contains("at lab.frame.")) Console.WriteLine(line);
             }
             await test.WaitForExitAsync(token);
+            if (mode == "bench") Check.That(windows == 6 && android == 6, "six USB measurement windows on both devices");
+            if (tuning) Check.That(windows == 4 && android == 4, "header coalescing experiment");
             if (mode == "window")
                 Check.That(desktop is { Keys: >= 2, Deltas: >= 4 },
                     $"WGC to GLES · full {desktop?.Keys}, partial {desktop?.Deltas}");
@@ -136,7 +163,7 @@ internal static class DeviceCheck
                     $"Android RGBA to WPF · full {mobile?.Keys}, partial {mobile?.Deltas}, stops {mobile?.Stops}");
             if (duplex)
             {
-                Check.That(proof.Saved && proof.Portrait && proof.Restored, "WPF test card colors, landscape / portrait / landscape");
+                Check.That(proof.Matched && proof.Portrait && proof.Restored, "WPF test card colors, landscape / portrait / landscape");
                 Check.That(firstDesktop is { Keys: >= 3, Deltas: >= 10 } && firstMobile is { Keys: >= 4, Deltas: >= 5, Stops: 1 },
                     $"Concurrent WGC {firstDesktop?.Keys}/{firstDesktop?.Deltas} and projection {firstMobile?.Keys}/{firstMobile?.Deltas}, stops {firstMobile?.Stops}");
                 Check.That(desktop is { Keys: >= 1, Deltas: >= 5 } && mobile is { Keys: >= 1, Deltas: >= 4, Stops: 1 },

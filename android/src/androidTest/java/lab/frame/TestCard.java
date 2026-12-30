@@ -25,7 +25,7 @@ final class TestCard extends View {
         canvas.scale(scale, scale);
         paint(canvas, ++tick);
         canvas.restore();
-        postInvalidateDelayed(120);
+        postInvalidateDelayed(32);
     }
 
     void paint(Canvas c, int index) {

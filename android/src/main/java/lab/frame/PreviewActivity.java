@@ -186,7 +186,7 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
             byte[] data, int size) throws java.io.IOException {
         if (link != sender) return;
         if (type == PeerLink.DATA) {
-            if (decoder == null) decoder = new TileDecoder();
+            if (decoder == null) decoder = new TileDecoder(sender);
             remote.accept(sender, generation, sequence, decoder, data, size);
         } else if (type == PeerLink.END) remote.end(sender, generation);
         else {

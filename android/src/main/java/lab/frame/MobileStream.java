@@ -7,9 +7,18 @@ import java.util.concurrent.TimeUnit;
 
 /** One consumer, at most one pending raw frame and one outstanding JPEG ticket. */
 final class MobileStream implements AutoCloseable {
+    interface Sample {
+        void offer(boolean pending);
+        void applied(long input, long work, long packed, int length, boolean changed);
+        void display(long begin);
+    }
+    volatile Sample meter;
+    volatile boolean optimized = true;
     private static final class Slot {
         ByteBuffer pixels;
         int width, height, epoch;
+        long input;
+        Sample window;
     }
     private final PeerLink link;
     private Slot idle = new Slot(), next = new Slot();
@@ -23,6 +32,11 @@ final class MobileStream implements AutoCloseable {
     MobileStream(PeerLink link) { this.link = link; }
 
     synchronized boolean enabled() { return enabled; }
+    // Identical source images never replace a pending change. A requested base
+    // or the first image after a mode switch must still be offered.
+    synchronized boolean needsImage(int width, int height, boolean changed) {
+        return enabled && (!optimized || changed || key || lastWidth != width || lastHeight != height);
+    }
 
     synchronized void enable(boolean start) {
         if (closed || enabled == start) return;
@@ -52,6 +66,9 @@ final class MobileStream implements AutoCloseable {
             lastHeight = h;
             if (receipt != null) receipt.complete(false);
         }
+        next.input = System.nanoTime();
+        next.window = meter;
+        if (next.window != null) next.window.offer(pending);
         if (next.pixels == null || next.pixels.capacity() < source.remaining())
             next.pixels = ByteBuffer.allocateDirect(source.remaining());
         next.pixels.clear();
@@ -74,8 +91,8 @@ final class MobileStream implements AutoCloseable {
     }
 
     private void pump() {
-        try (NativeFrameBridge engine = new NativeFrameBridge(PeerLink.W, PeerLink.H)) {
-            ByteBuffer stage = ByteBuffer.allocateDirect(PeerLink.W*PeerLink.H*4);
+        try (NativeFrameBridge engine = new NativeFrameBridge(link.width, link.height)) {
+            ByteBuffer stage = ByteBuffer.allocateDirect(link.width*link.height*4);
             ByteBuffer packet = ByteBuffer.allocateDirect(PeerLink.LIMIT).order(java.nio.ByteOrder.LITTLE_ENDIAN);
             byte[] wire = new byte[PeerLink.LIMIT];
             int seq = 0, confirmed = 0;
@@ -102,7 +119,10 @@ final class MobileStream implements AutoCloseable {
                     continue;
                 }
                 packet.clear();
+                long begin = System.nanoTime();
+                engine.optimized = optimized;
                 int length = engine.prepare(work.pixels, work.width, work.height, stage, packet, seq, base);
+                long packed = System.nanoTime();
                 boolean accepted = false;
                 try {
                     CompletableFuture<Boolean> ack = new CompletableFuture<>();
@@ -112,6 +132,7 @@ final class MobileStream implements AutoCloseable {
                         receipt = ack;
                     }
                     boolean full = packet.getInt(8) == 0;
+                    boolean changed = packet.getInt(12) != 0;
                     packet.get(wire, 0, length);
                     link.send(PeerLink.DATA, PeerLink.MOBILE, work.epoch, seq, wire, length);
                     boolean ok = ack.get(6, TimeUnit.SECONDS);
@@ -119,6 +140,7 @@ final class MobileStream implements AutoCloseable {
                         accepted = ok && !closed && generation == work.epoch;
                         if (accepted) {
                             confirmed = seq;
+                            if (work.window != null) work.window.applied(work.input,begin,packed,length,changed);
                             applied++;
                             if (full) fullCount++;
                         }

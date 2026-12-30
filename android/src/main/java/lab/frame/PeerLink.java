@@ -26,7 +26,7 @@ import javax.net.ssl.X509TrustManager;
 /** The UI never reads or writes the TLS stream. The input payload expires on return. */
 final class PeerLink implements AutoCloseable {
     static final int PORT = 47258, MAGIC = 0x46423035, VERSION = 1;
-    static final int W = 768, H = 432, LIMIT = 4194308;
+    static final int W = 1280, H = 720, LIMIT = 4194308;
     static final int DATA = 1, ACK = 2, KEY = 3, END = 4, PING = 5, PONG = 6;
     static final int DESKTOP = 1, MOBILE = 2;
 
@@ -45,6 +45,7 @@ final class PeerLink implements AutoCloseable {
     private volatile boolean connected;
     private DataOutputStream output;
     private long id;
+    int width = W, height = H;
 
     PeerLink(Events events) { this.events = events; }
     boolean connected() { return connected && !closed.get(); }
@@ -98,6 +99,13 @@ final class PeerLink implements AutoCloseable {
         new Thread(() -> run(host, fingerprint), "FrameBridge-TLS").start();
     }
 
+    private boolean profile(int w, int h) {
+        if (!(w==W && h==H || w==768 && h==432)) return false;
+        width = w;
+        height = h;
+        return true;
+    }
+
     private void run(String host, String fingerprint) {
         String result = "연결 주소와 PC 인증 코드를 확인하세요.";
         try {
@@ -114,10 +122,10 @@ final class PeerLink implements AutoCloseable {
                 DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
                 output = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
                 if (in.readInt() != MAGIC || in.readInt() != VERSION || (id = in.readLong()) <= 0
-                        || in.readInt() != W || in.readInt() != H || in.readInt() != 0x4A504547)
+                        || !profile(in.readInt(), in.readInt()) || in.readInt() != 0x4A504547)
                     throw new IOException("Protocol mismatch");
                 output.writeInt(MAGIC); output.writeInt(VERSION); output.writeLong(id);
-                output.writeInt(W); output.writeInt(H); output.writeInt(0x4A504547); output.flush();
+                output.writeInt(width); output.writeInt(height); output.writeInt(0x4A504547); output.flush();
                 String code = String.format(Locale.ROOT, "%06X", id & 0xffffff);
                 result = "PC에서 거절했거나 확인 시간이 지났습니다.";
                 events.status(this, "PC에서 확인 번호 " + code + " 대조 후 승인", false);

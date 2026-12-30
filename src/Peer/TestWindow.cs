@@ -35,7 +35,7 @@ internal sealed class TestWindow : FrameworkElement
         for (int i=0; i<colors.Length; i++)
             dc.DrawRoundedRectangle(ColorOf(colors[i]), null, new Rect(36+i*140,304,134,56), 5, 5);
         Text("01   /   DESKTOP", 15, 0x98b2c9, 36, 384);
-        Text("768 x 432   /   JPEG 82", 15, 0x98b2c9, 542, 384);
+        Text(Frame.Size + "   /   JPEG 82", 15, 0x98b2c9, 526, 384);
         dc.Pop();
     }
 
@@ -45,7 +45,7 @@ internal sealed class TestWindow : FrameworkElement
         var marker = new Window
         {
             WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-            ShowActivated = false, Topmost = true, Width = 640, Height = 360, Content = target,
+            ShowActivated = false, Topmost = true, Width = Frame.W, Height = Frame.H, Content = target,
             WindowStartupLocation = WindowStartupLocation.CenterScreen, Title = "FrameBridge • Windows test"
         };
         marker.Show();
@@ -58,9 +58,10 @@ internal sealed class TestWindow : FrameworkElement
             sender.Enable(true);
             while (!token.IsCancellationRequested)
             {
+                if (!sender.Enabled) { await Task.Delay(32, token); continue; }
                 target.tick++;
                 target.InvalidateVisual();
-                await Task.Delay(95, token);
+                await Task.Delay(32, token);
                 var sample = await worker.ReadAsync(source, CaptureBackend.Wgc, bgra);
                 if (sample.Result == CaptureResult.Frame) sender.Submit(bgra);
                 else if (sample.Result is not (CaptureResult.Idle or CaptureResult.Resized))

@@ -20,9 +20,9 @@ internal static class Native
     private const string Lib = "framecore";
     [DllImport(Lib)] internal static extern FrameEngineHandle start_history(int w, int h);
     [DllImport(Lib)] internal static extern void destroy_history(IntPtr handle);
-    [DllImport(Lib)] internal static extern int prepare_frame(FrameEngineHandle state, byte[] src,
+    [DllImport(Lib)] internal static extern int prepare_frame_mode(FrameEngineHandle state, byte[] src,
         int size, int stride, int tile, [Out] Tile[] boxes, int capacity,
-        [MarshalAs(UnmanagedType.I1)] bool full, out ulong ticket);
+        [MarshalAs(UnmanagedType.I1)] bool full, out ulong ticket, [MarshalAs(UnmanagedType.I1)] bool optimized);
     [DllImport(Lib)] internal static extern int finish_frame(FrameEngineHandle state, ulong ticket,
         [MarshalAs(UnmanagedType.I1)] bool accepted);
     [DllImport(Lib)] internal static extern int jpeg_bound(int width, int height);

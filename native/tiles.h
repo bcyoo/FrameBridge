@@ -20,6 +20,8 @@ extern "C" {
     FB int prepare_frame(History*, const uint8_t*, int bytes, int stride, int tile,
                          RectI*, int capacity, bool force_full, uint64_t* ticket) noexcept;
     FB int finish_frame(History*, uint64_t ticket, bool accepted) noexcept;
+    FB int prepare_frame_mode(History*, const uint8_t*, int bytes, int stride, int tile,
+                              RectI*, int capacity, bool force_full, uint64_t* ticket, bool fast) noexcept;
     FB void stop_history(History*) noexcept;
     // Destroy only after all calls have returned. SafeHandle enforces this on .NET.
     FB void destroy_history(History*) noexcept;

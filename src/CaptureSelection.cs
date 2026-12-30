@@ -99,7 +99,7 @@ internal sealed partial class Workspace
         receiver.Clear();
         Full = Sent = Savings = Delay = "—";
         Received = Tiles = "";
-        SourceName = screen ? "LIVE   /   연결 중" : "SYNTHETIC   /   768 × 432";
+        SourceName = screen ? "LIVE   /   연결 중" : "SYNTHETIC   /   " + Frame.Size;
     }
 
     private void HandleCaptureState(CaptureSample sample)

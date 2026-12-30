@@ -5,10 +5,10 @@ using System.Windows.Media.Imaging;
 namespace FrameBridge;
 
 // For the opt-in duplex test only. Never write a screenshot or a complete captured frame.
-internal sealed class ReportProof
+internal sealed class ReportProof(bool saveCrop = true)
 {
     private readonly byte[] buffer = new byte[Frame.Bytes];
-    public bool Saved { get; private set; }
+    public bool Matched { get; private set; }
     public bool Portrait { get; private set; }
     public bool Restored { get; private set; }
     private bool Border(int x, int y)
@@ -17,33 +17,52 @@ internal sealed class ReportProof
         return buffer[p] >= 218 && buffer[p+1] is >= 102 and <= 164 && buffer[p+2] is >= 165 and <= 230;
     }
 
+    // Find the outer frame by a vote along each edge. A single JPEG seam or
+    // navigation overlay near the centre cannot become the edge on its own.
+    private int Edge(int length, int direction, bool horizontal, int from, int to)
+    {
+        for (int pos = direction == 1 ? 0 : length-1; pos>=0 && pos<length; pos+=direction)
+        {
+            int hits=0;
+            for(int i=2; i<=14; i++)
+            {
+                int q = from + (to-from)*i/16;
+                if (horizontal ? Border(q,pos) : Border(pos,q)) hits++;
+            }
+            if (hits >= 10) return pos;
+        }
+        return -1;
+    }
+
     internal void Inspect(WriteableBitmap image)
     {
         if (Restored) return;
         image.CopyPixels(buffer, Frame.Stride, 0);
-        int cx = Frame.W/2, cy = Frame.H/2;
-        int x = 0, y = 0, right = Frame.W-1, bottom = Frame.H-1;
-        while (x < cx && !Border(x, cy)) ++x;
-        while (right > cx && !Border(right, cy)) --right;
-        while (y < cy && !Border(cx, y)) ++y;
-        while (bottom > cy && !Border(cx, bottom)) --bottom;
+        int x = Edge(Frame.W,1,false,Frame.H*4/10, Frame.H*6/10);
+        int right = Edge(Frame.W,-1,false,Frame.H*4/10, Frame.H*6/10);
+        if (x < 0 || right-x < 169) return;
+        int y = Edge(Frame.H,1,true,x,right);
+        int bottom = Edge(Frame.H,-1,true,x,right);
         int w = right-x+1, h = bottom-y+1;
-        if (w < 170 || h < 90 || Math.Abs(w*9-h*16) > 110) return;
+        if (y < 0 || h < 90 || Math.Abs(w*9-h*16) > w*.45) return;
         int red = (y+h*77/100)*Frame.Stride + (x+w/8)*4;
         int blue = (y+h*77/100)*Frame.Stride + (x+w*7/8)*4;
-        if (buffer[red+2] <= 200 || buffer[red] >= 150 || buffer[blue] <= 190 || buffer[blue+2] >= 150)
-            return;
-        if (w < 350) { if (Saved) Portrait = true; return; }
-        if (w < 510) return;
-        if (Saved) { Restored = Portrait; return; }
+        int green = (y+h*77/100)*Frame.Stride + (x+w/2)*4;
+        if (buffer[red+2] <= 200 || buffer[red] >= 150 || buffer[blue] <= 190 ||
+            buffer[blue+2] >= 150 || buffer[green+1] <= 180 || buffer[green+2] >= 150) return;
+        if (w < Frame.W * .46) { if (Matched) Portrait = true; return; }
+        if (w < Frame.W * .66) return;
+        if (Matched) { Restored = Portrait; return; }
+        if (!saveCrop) { Matched = true; return; }
+        int inset = Math.Max(2,w/160);
         for (int i=1; i<20; i++)
-            if (!Border(x+w*i/20, y+5) || !Border(x+w*i/20, bottom-5) ||
-                !Border(x+5, y+h*i/20) || !Border(right-5, y+h*i/20)) return;
+            if (!Border(x+w*i/20, y+inset) || !Border(x+w*i/20, bottom-inset) ||
+                !Border(x+inset, y+h*i/20) || !Border(right-inset, y+h*i/20)) return;
         Directory.CreateDirectory("artifacts");
         using var file = File.Create("artifacts/mobile-proof.png");
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(new CroppedBitmap(image, new Int32Rect(x, y, w, h))));
         encoder.Save(file);
-        Saved = true;
+        Matched = true;
     }
 }
