@@ -1,0 +1,91 @@
+using System.Windows.Input;
+
+namespace FrameBridge;
+
+internal sealed partial class Workspace
+{
+    private CancellationTokenSource? listen;
+    private Task hosting = Task.CompletedTask;
+    private TaskCompletionSource<bool>? decision;
+    private PeerSession? peer;
+    private string pin = "";
+    public PeerAddress[] Interfaces { get; private set; } = [];
+    public PeerAddress SelectedInterface { get; set; } = null!;
+    public string LinkStatus { get; private set; } = "USB 또는 같은 네트워크에서 연결할 주소를 선택하세요.";
+    public bool CanListen => listen == null;
+    public bool CanAnswer => decision != null;
+    public bool Linked => peer != null;
+    public string ListenLabel => listen == null ? "연결 대기" : "연결 종료";
+    public ICommand Listen { get; private set; } = null!;
+    public ICommand Allow { get; private set; } = null!;
+    public ICommand Deny { get; private set; } = null!;
+
+    private void SetupLink(bool preview)
+    {
+        Interfaces = preview ? [new(System.Net.IPAddress.Loopback, "USB · 로컬")] : PeerAddress.List();
+        SelectedInterface = Interfaces[0];
+        Listen = ActionCommand(() =>
+        {
+            if (listen != null) { listen.Cancel(); return; }
+            if (closing) return;
+            LinkStatus = "인증서 준비 중";
+            listen = new CancellationTokenSource();
+            hosting = Host(SelectedInterface, listen.Token);
+        });
+        Allow = ActionCommand(() => Decide(true));
+        Deny = ActionCommand(() => Decide(false));
+    }
+
+    private void Decide(bool accept)
+    {
+        decision?.TrySetResult(accept);
+        decision = null;
+    }
+
+    private async Task Host(PeerAddress address, CancellationToken token)
+    {
+        var server = new PeerServer {
+            Listening = (code, _) => dispatcher.InvokeAsync(() =>
+            {
+                pin = code;
+                LinkStatus = $"Android에 입력할 코드   {pin}   ·   포트 {PeerServer.Port}";
+                Refresh();
+            }),
+            Approve = async (connection, ct) =>
+            {
+                var choice = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                await dispatcher.InvokeAsync(() =>
+                {
+                    decision = choice;
+                    LinkStatus = $"태블릿 확인 번호가 {connection.Code}일 때만 승인하세요.";
+                    Refresh();
+                });
+                return await choice.Task.WaitAsync(ct);
+            },
+            Connected = async connection => await dispatcher.InvokeAsync(() =>
+            {
+                peer = connection;
+                LinkStatus = "TLS 연결됨   ·   " + connection.Code;
+                Refresh();
+            }),
+            Disconnected = async () => await dispatcher.InvokeAsync(() =>
+            {
+                Decide(false);
+                peer = null;
+                LinkStatus = $"다시 연결하려면 Android에 입력   {pin}";
+                Refresh();
+            })
+        };
+        try { await Task.Run(() => server.Run(address.Address, token)); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { LinkStatus = "연결 대기를 종료했습니다. 주소와 포트를 확인하세요."; }
+        finally
+        {
+            if (token.IsCancellationRequested) LinkStatus = "기기 연결 종료";
+            listen?.Dispose();
+            listen = null;
+            pin = "";
+            Refresh();
+        }
+    }
+}

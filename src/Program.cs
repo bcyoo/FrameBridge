@@ -38,6 +38,12 @@ internal static class Program
                     app.Shutdown(0);
                     return;
                 }
+                if (args is ["--device-check"])
+                {
+                    await DeviceCheck.Run();
+                    app.Shutdown(0);
+                    return;
+                }
                 if (args is ["--check-capture"])
                 {
                     await LiveChecks.Run();
@@ -58,11 +64,11 @@ internal static class Program
                 if (batch)
                 {
                     // Only synthetic inputs are available when rendering a preview.
-                    view.Measure(new Size(1180, 840));
-                    view.Arrange(new Rect(0, 0, 1180, 840));
+                    view.Measure(new Size(view.Width, view.Height));
+                    view.Arrange(new Rect(0, 0, view.Width, view.Height));
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     view.UpdateLayout();
-                    var image = new RenderTargetBitmap(1180, 840, 96, 96, PixelFormats.Pbgra32);
+                    var image = new RenderTargetBitmap((int)view.Width, (int)view.Height, 96, 96, PixelFormats.Pbgra32);
                     image.Render(view);
                     var png = new PngBitmapEncoder();
                     png.Frames.Add(BitmapFrame.Create(image));

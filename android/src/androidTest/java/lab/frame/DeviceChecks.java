@@ -20,11 +20,18 @@ import java.util.concurrent.TimeUnit;
 
 /** An isolated test APK. This runner never requests a MediaProjection token. */
 public final class DeviceChecks extends Instrumentation {
-    @Override public void onCreate(Bundle arguments) { start(); }
+    private Bundle options;
+    @Override public void onCreate(Bundle arguments) { options = arguments; start(); }
 
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            if (options != null && options.containsKey("peer")) {
+                new PeerChecks(this, options).run();
+                result.putString("peer", "PASS");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             PlaneChecks.run();
             result.putString("jni", "PASS 9 stride combinations and invalid buffers");
             require(ProjectionSession.previewSize(1440, 2304).equals(new Size(800, 1280)), "portrait");

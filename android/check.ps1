@@ -50,6 +50,7 @@ try {
     $tests = Get-ChildItem -LiteralPath (Join-Path $project.FullName 'build/outputs/apk/androidTest/debug') -Filter '*.apk' |
         Select-Object -First 1
     if (!$tests) { throw 'Test APK not found' }
+    Copy-Item -LiteralPath $tests.FullName -Destination (Join-Path $outDir.FullName 'FrameBridge-test.apk')
     if ($Device) {
         # Never approve permissions or start a capture here. Select exactly one USB device.
         $adb = (Get-Command adb -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source

@@ -19,7 +19,11 @@ import android.widget.TextView;
 
 /** Only a button press can lead to Android's projection consent dialog. */
 public final class PreviewActivity extends Activity implements CaptureService.Listener,
-        ServiceConnection, SurfaceHolder.Callback {
+        ServiceConnection, SurfaceHolder.Callback, PeerLink.Events {
+    private volatile PeerLink link;
+    private android.widget.EditText host, pin;
+    private TextView linkState;
+    private Button connect;
     private static final int NOTICES = 1, PROJECTION = 2;
     private CaptureService.LocalBinder service;
     private boolean bound, active, requesting;
@@ -32,6 +36,33 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.preview);
+        host = findViewById(R.id.host);
+        pin = findViewById(R.id.pin);
+        connect = findViewById(R.id.connect);
+        linkState = findViewById(R.id.linkState);
+        connect.setOnClickListener(v -> {
+            if (link != null) { link.close(); return; }
+            if (pin.length() != 16) { pin.setError(getString(R.string.pin)); return; }
+            link = new PeerLink(this);
+            status(link, "인증서 확인 중", false);
+            link.start(host.getText().toString().trim(), pin.getText().toString());
+        });
+        findViewById(R.id.find).setOnClickListener(v -> {
+            v.setEnabled(false);
+            new Thread(() -> {
+                String found;
+                try { found = PeerLink.discover(); }
+                catch (java.io.IOException error) { found = ""; }
+                String address = found;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    v.setEnabled(link == null);
+                    if (link != null) return;
+                    if (!address.isEmpty()) host.setText(address);
+                    linkState.setText(address.isEmpty() ? "찾지 못했습니다. PC 주소를 입력하세요." : "PC의 인증 코드를 확인하세요.");
+                });
+            }, "FrameBridge-Discovery").start();
+        });
         if (state != null) requesting = state.getBoolean("requesting");
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -86,6 +117,40 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
         if (bound) unbindService(this);
         bound = false;
         super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        if (link != null) link.close();
+        link = null;
+        super.onDestroy();
+    }
+
+    @Override public void status(PeerLink sender, String text, boolean approved) {
+        runOnUiThread(() -> {
+            if (link != sender) return;
+            host.setEnabled(false);
+            pin.setEnabled(false);
+            findViewById(R.id.find).setEnabled(false);
+            connect.setText(R.string.disconnect);
+            linkState.setText(text);
+        });
+    }
+
+    @Override public void packet(PeerLink sender, int type, int generation, int sequence,
+            byte[] data, int size) throws java.io.IOException {
+        if (type == PeerLink.DATA) throw new java.io.IOException("Unexpected video");
+    }
+
+    @Override public void ended(PeerLink sender, String message) {
+        runOnUiThread(() -> {
+            if (link != sender) return;
+            link = null;
+            host.setEnabled(true);
+            pin.setEnabled(true);
+            findViewById(R.id.find).setEnabled(true);
+            connect.setText(R.string.connect);
+            linkState.setText(message);
+        });
     }
 
     @Override public void onServiceConnected(ComponentName name, IBinder binder) {

@@ -15,6 +15,7 @@ internal static class Checks
         await CaptureFallback().WaitAsync(TimeSpan.FromSeconds(10));
         await CaptureChecks.Run().WaitAsync(TimeSpan.FromSeconds(20));
         await UiCommands().WaitAsync(TimeSpan.FromSeconds(10));
+        await PeerChecks.Run().WaitAsync(TimeSpan.FromSeconds(25));
     }
 
     private static void Reject<T>(Action operation) where T : Exception

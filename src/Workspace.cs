@@ -38,12 +38,14 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
     public ICommand Measure { get; }
 
     public Workspace(bool preview = false) : this(preview ? () => [CaptureTarget.Example] : CaptureCatalog.List,
-        (target, backend) => new NativeCaptureReader(target, backend)) { }
+        (target, backend) => new NativeCaptureReader(target, backend), preview) { }
 
-    internal Workspace(Func<CaptureTarget[]> enumerate, Func<CaptureTarget, CaptureBackend, ICaptureReader> open)
+    internal Workspace(Func<CaptureTarget[]> enumerate, Func<CaptureTarget, CaptureBackend, ICaptureReader> open,
+        bool preview = false)
     {
         this.enumerate = enumerate;
         this.open = open;
+        SetupLink(preview);
         RefreshTargets = ActionCommand(() => ReloadTargets(false));
         ReloadTargets(false);
         pipeline = new FramePipeline(
@@ -168,6 +170,7 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
         timer.Tick -= OnTick;
         var stopped = pipeline.DisposeAsync().AsTask();
         var released = worker?.DisposeAsync().AsTask() ?? Task.CompletedTask;
-        await Task.WhenAll(pending, stopped, released);
+        listen?.Cancel();
+        await Task.WhenAll(pending, stopped, released, hosting);
     }
 }
