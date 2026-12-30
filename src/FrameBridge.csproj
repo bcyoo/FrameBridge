@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12.0</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/_/FrameBridge</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../build/Release/framecore.dll" Link="framecore.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../build/Release/framecore.dll')"/>
+  </ItemGroup>
+</Project>
