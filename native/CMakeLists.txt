@@ -31,7 +31,9 @@ if(WIN32 AND DEFINED ENV{JAVA_HOME})
         target_sources(framecore PRIVATE bridge.cpp)
         target_include_directories(framecore PRIVATE "${jdk}/include" "${jdk}/include/win32")
         add_custom_target(host_java ALL
-            COMMAND "${jdk}/bin/javac.exe" --release 11 -d "${classes}"
+            # Run on the same host JDK that compiled the checks, including JDK 8 on older runners.
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${classes}"
+            COMMAND "${jdk}/bin/javac.exe" -encoding UTF-8 -d "${classes}"
                 "${android}/src/main/java/lab/frame/NativeFrameBridge.java"
                 "${android}/checks/lab/frame/BridgeChecks.java" VERBATIM)
         add_test(NAME host_jni COMMAND "${jdk}/bin/java.exe"

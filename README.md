@@ -56,7 +56,7 @@ pwsh -File ./build.ps1 -Check -Snapshot -Publish -Interop -Android -VerifyDemo
 
 | 옵션 | 검증 내용과 추가 환경 |
 | --- | --- |
-| `-Check` | C++ 수명 1,000회와 WPF·TCP 회귀 시험. JAVA_HOME에 JDK 17이 있으면 Windows JVM에서 JNI 검사도 실행 |
+| `-Check` | C++ 수명 1,000회와 WPF·TCP 회귀 시험. JAVA_HOME에 JDK 8 이상이 있으면 Windows JVM에서 JNI 검사도 실행 |
 | `-Snapshot` | 합성 화면으로 docs/preview.png 생성 |
 | `-Publish` | out 폴더에 Windows x64 실행 파일과 네이티브 라이브러리, 외부 라이선스 복사 |
 | `-Interop` | Visual Studio 2022 C++/CLI v143으로 배열 고정과 동시 종료 검증 |
