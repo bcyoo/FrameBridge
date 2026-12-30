@@ -30,7 +30,8 @@ internal static class Native
         int stride, int w, int h, [Out] byte[] jpeg, int capacity);
     [DllImport(Lib)] internal static extern int decode_bgra(byte[] jpeg, int bytes, int offset,
         int length, [In, Out] byte[] pixels, int capacity, int start, int stride, int w, int h);
-    [DllImport(Lib)] internal static extern DesktopHandle open_desktop();
+    [DllImport(Lib, CharSet = CharSet.Unicode, ExactSpelling = true)]
+    internal static extern DesktopHandle open_source(CaptureBackend backend, nint target, uint processId, string device);
     [DllImport(Lib)] internal static extern int read_desktop(DesktopHandle handle,
         [Out] byte[] dst, int size, int w, int h);
     [DllImport(Lib)] internal static extern void close_desktop(IntPtr handle);

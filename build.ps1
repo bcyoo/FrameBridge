@@ -1,5 +1,5 @@
 param([switch]$Check, [switch]$Snapshot, [switch]$Run, [switch]$Publish,
-      [switch]$Interop, [switch]$Android, [switch]$VerifyDemo)
+      [switch]$Interop, [switch]$Android, [switch]$VerifyDemo, [switch]$LiveCheck)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 function Invoke-Checked {
@@ -23,6 +23,7 @@ if ((Get-FileHash $native).Hash -ne (Get-FileHash 'build/Release/framecore.dll')
 }
 $entry = Join-Path $out 'FrameBridge.dll'
 if ($Check) { Invoke-Checked dotnet @($entry,'--check') }
+if ($LiveCheck) { Invoke-Checked dotnet @($entry,'--check-capture') }
 if ($Snapshot) { Invoke-Checked dotnet @($entry,'--snapshot','docs/preview.png') }
 if ($Interop) { Invoke-Checked pwsh @('-NoProfile','-File','interop/check.ps1') }
 if ($Android) { Invoke-Checked pwsh @('-NoProfile','-File','android/check.ps1') }

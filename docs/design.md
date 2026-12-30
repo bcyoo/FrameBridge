@@ -1,4 +1,4 @@
-# FrameBridge v0.2 구현과 시험 조건
+# FrameBridge v0.3 구현과 시험 조건
 
 [개발 명세서](specification.md) · [버전별 체크리스트](checklist.md) · [README](../README.md)
 
@@ -7,7 +7,7 @@
 | 순서 | 코드 | 처리 |
 | --- | --- | --- |
 | 1 | [Dashboard](../src/Dashboard.xaml) → [Workspace](../src/Workspace.cs) | 명령을 바인딩한다. 시작할 때 합성 입력 두 장을 처리하고 90ms마다 입력을 요청한다. |
-| 2 | [Scene](../src/Scene.cs) · [DesktopCapture](../src/Interop/DesktopCapture.cs) | 합성 파형은 WPF에서 그린다. 사용자가 주 화면 캡처를 시작하면 작업 스레드에서 DXGI로 읽는다. 시간 초과는 건너뛰고 장치 오류가 나면 GDI를 선택한다. |
+| 2 | [Scene](../src/Scene.cs) · [DesktopCapture](../src/Interop/DesktopCapture.cs) | 합성 파형은 WPF에서 그린다. 사용자가 [모니터 또는 창](windows-capture.md)을 선택해 시작하면 전용 MTA 스레드에서 DXGI·WGC·GDI 중 허용된 경로를 실행한다. |
 | 3 | [FrameBufferPool](../src/Core/FrameBufferPool.cs) → [FramePipeline](../src/Core/FramePipeline.cs) | 원본 세 장을 캡처·대기·처리에 나눠 쓴다. 더 최신 원본이 도착하면 대기 원본을 반납한다. 처리 중인 원본은 수신 화면 반영까지 보존한다. |
 | 4 | [Encoder](../src/Core/Encoder.cs) → [Native](../src/Interop/Native.cs) → [C++ 엔진](../native/tiles.cpp) | 작업자가 순번을 부여하고 비교 후보와 티켓을 얻는다. 첫 장, 소스·세대 변경, 복구, 전체 전송 모드와 100의 배수 순번은 전체 화면을 사용한다. |
 | 5 | [JPEG](../native/jpeg.cpp) → [Packet](../src/Transport/Packet.cs) → [Wire](../src/Transport/Wire.cs) | JPEG 품질 82, 4:2:0으로 압축한다. 송신 버퍼를 재사용한다. 루프백 수신자가 접속한 상대를 확인하고 길이와 본문을 각각 끝까지 읽는다. 송수신 제한은 3초다. |
@@ -64,16 +64,17 @@ pwsh -File ./android/check.ps1 -Offline
 dotnet out/FrameBridge.dll --record-demo signal.mp4
 ```
 
-| 검사 | 조건 | v0.2 로컬 실행 결과 |
+| 검사 | 조건 | v0.3 로컬 실행 결과 |
 | --- | --- | --- |
 | [네이티브](../native/tests.cpp) | 부분 타일, 패딩, 동시 종료, 두 버퍼 할당 실패 주입, 활성 티켓, JPEG 출력 경계 | 매 실행 1,000회 수명 반복 및 경계 시험 통과 |
-| [WPF·TCP](../src/Checks.cs) | 화면 60장, 중복과 누락, 잘린 패킷, 잘못된 JPEG, 취소, 큐 교체, 명령 전환 | 27개 검사 × 10회 통과 |
+| [WPF·TCP](../src/Checks.cs) | 화면 60장, 중복과 누락, 잘린 패킷, 잘못된 JPEG, 취소, 큐 교체, 명령 전환 | 43개 검사 통과 |
+| [실제 Windows 화면](windows-capture.md) | `-LiveCheck`로 모니터 3대와 테스트 창에서 수신 색상·수명 대조 | 모니터 9개 조합, 창 크기 변경과 최소화·복원·종료 통과 |
 | [C++/CLI](../interop/Check.cs) | 배열 고정, 패딩 무시, 스캔과 해제 동시 요청 | 통과 |
 | [Windows 호스트 JVM](../android/checks/lab/frame/BridgeChecks.java) | 직접 버퍼 offset·limit과 마지막 행, 해제 후 호출 | 통과 |
 | Android | SDK 35, NDK 27.3.13750724, CMake 3.22.1, Gradle 8.10.2, JDK 17 | 두 ABI의 디버그 APK 패키징 확인 |
 | FFmpeg · ffprobe | H.264 768×432, 20fps와 무음 AAC 48kHz 스테레오 | 6초·120프레임, 기존 파일 덮어쓰기 거절 |
 
-**수동 확인이 남은 범위** · 실제 모니터의 DXGI 캡처와 GDI 전환은 모의 입력으로 시험했다. 격리된 PC에서 합성 창만 열고 캡처 시작·정지와 장치 전환을 확인한다. Android는 실기기에서 탭과 화면 회전, 앱 종료 후 재실행을 따로 확인한다. 여기에는 실기기 양방향 성능 결과가 포함되지 않는다.
+**수동 확인이 남은 범위** · 실제 GPU 장애와 물리 디스플레이 회전, 케이블 분리, 배율 변경은 별도 환경에서 검증한다. Android는 실기기에서 탭과 화면 회전, 앱 종료 후 재실행을 따로 확인한다. 여기에는 실기기 양방향 성능 결과가 포함되지 않는다.
 
 ### 참고 문서
 

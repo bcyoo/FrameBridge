@@ -13,6 +13,7 @@ internal static class Checks
         Compatibility();
         await QueueAndShutdown().WaitAsync(TimeSpan.FromSeconds(10));
         await CaptureFallback().WaitAsync(TimeSpan.FromSeconds(10));
+        await CaptureChecks.Run().WaitAsync(TimeSpan.FromSeconds(20));
         await UiCommands().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
@@ -215,27 +216,24 @@ internal static class Checks
 
     private static async Task CaptureFallback()
     {
-        int reads = 0;
-        using var source = new DesktopCapture(pixels =>
-        {
-            if (++reads == 1) { Array.Clear(pixels); return 1; }
-            return reads == 2 ? 0 : -1;
-        }, pixels => { Array.Clear(pixels); return 1; });
-        await using var model = new Workspace(() => source);
+        await using var model = new Workspace(() => [CaptureTarget.Example], (_, backend) =>
+            new TestReader(backend switch
+            {
+                CaptureBackend.Dxgi => () => CaptureResult.Unsupported,
+                CaptureBackend.Wgc => () => CaptureResult.Unsupported,
+                _ => () => CaptureResult.Frame
+            }));
         model.Screen.Execute(null);
-        Check.That(await model.StepAsync(true) && model.SourceName.EndsWith("DXGI"), "simulated DXGI capture");
-        Check.That(!await model.StepAsync(true) && reads == 2, "capture timeout skips input");
-        Check.That(await model.StepAsync(true) && model.SourceName.EndsWith("GDI") &&
-            model.Received.Contains("전체 복원"), "simulated device loss selects GDI with a new base");
-        Check.That(await model.StepAsync(true) && reads == 3 && model.Received.Contains("변경 없음"),
-            "unchanged frame after fallback");
+        Check.That(!await model.StepAsync(true) && !await model.StepAsync(true) &&
+            await model.StepAsync(true) && model.SourceName.Contains("GDI") && model.Received.Contains("전체 복원"),
+            "automatic DXGI to WGC to GDI fallback with a new base");
+        Check.That(await model.StepAsync(true) && model.Received.Contains("변경 없음"), "unchanged frame after fallback");
         model.Screen.Execute(null);
-        Reject<ObjectDisposedException>(() => source.Read(new byte[Frame.Bytes]));
     }
 
     private static async Task UiCommands()
     {
-        await using var model = new Workspace();
+        await using var model = new Workspace(true);
         await model.OpenAsync(true);
         Check.That(model.Left != null && model.Received.Contains("변경 영역"), "synthetic startup and delta");
         var stale = model.StepAsync(true);

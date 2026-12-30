@@ -56,4 +56,58 @@
         <Setter Property="Background" Value="{StaticResource Accent}"/>
         <Setter Property="Foreground" Value="#07121D"/>
     </Style>
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="Option" Background="Transparent" Padding="13,10" CornerRadius="4">
+                        <TextBlock Foreground="{StaticResource Ink}" VerticalAlignment="Center" Text="{Binding Label}" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Option" Property="Background" Value="#1B4647"/></Trigger>
+                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Option" Property="Background" Value="#334963"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Height" Value="42"/>
+        <Setter Property="TextSearch.TextPath" Value="Label"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ToggleButton Focusable="False" ClickMode="Press" Cursor="Hand"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Input" Background="#0C131C" BorderBrush="#38495C" BorderThickness="1" CornerRadius="6"/>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Input" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Input" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <TextBlock Foreground="{StaticResource Ink}" VerticalAlignment="Center" Margin="13,0,36,0" FontSize="14" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding SelectedItem.Label, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue='선택하세요', FallbackValue='선택하세요'}"/>
+                        <Path Margin="0,0,16,0" Stroke="{StaticResource Muted}" StrokeThickness="1.5" Data="M0,0 L5,5 L10,0"
+                              HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
+                               AllowsTransparency="True" Focusable="False">
+                            <Border Background="#151F2B" BorderThickness="1" BorderBrush="#38495C" CornerRadius="6"
+                                    Padding="4" Margin="0,3,0,0" Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ScrollViewer MaxHeight="308" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

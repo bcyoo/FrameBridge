@@ -6,6 +6,7 @@ namespace FrameBridge;
 
 internal sealed class Receiver
 {
+    private static readonly byte[] Blank = new byte[Frame.Bytes];
     public WriteableBitmap Image { get; } = new(Frame.W, Frame.H, 96, 96, PixelFormats.Bgr32, null);
     public int Sequence { get; private set; }
 
@@ -30,7 +31,7 @@ internal sealed class Receiver
     public void Clear()
     {
         Image.VerifyAccess();
-        Image.WritePixels(new Int32Rect(0, 0, Frame.W, Frame.H), new byte[Frame.Bytes], Frame.Stride, 0);
+        Image.WritePixels(new Int32Rect(0, 0, Frame.W, Frame.H), Blank, Frame.Stride, 0);
         Sequence = 0;
     }
 }

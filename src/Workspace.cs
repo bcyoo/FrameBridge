@@ -4,15 +4,14 @@ using System.Windows.Threading;
 
 namespace FrameBridge;
 
-internal sealed class Workspace : Observable, IAsyncDisposable
+internal sealed partial class Workspace : Observable, IAsyncDisposable
 {
     private readonly Receiver receiver = new();
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(90) };
     private readonly FrameBufferPool buffers = new();
     private readonly FramePipeline pipeline;
-    private readonly Func<DesktopCapture> openDesktop;
-    private DesktopCapture? desktop;
+    private CaptureWorker? worker;
     private Task pending = Task.CompletedTask;
     private Task? shutdown;
     private int tick = 40, generation;
@@ -29,7 +28,7 @@ internal sealed class Workspace : Observable, IAsyncDisposable
     public string SourceName { get; private set; } = "SYNTHETIC   /   768 × 432";
     public string PlayLabel => paused ? "다시 시작" : "일시 정지";
     public string ModeLabel => full ? "부분 전송으로 전환" : "전체 전송으로 전환";
-    public string CaptureLabel => screen ? "화면 캡처 종료" : "주 화면 캡처 시작";
+    public string CaptureLabel => screen ? "캡처 종료" : "캡처 시작";
     public string MeasureLabel => measure ? "기준 측정 끄기" : "기준 측정 켜기";
     public ICommand Mode { get; }
     public ICommand Pause { get; }
@@ -37,11 +36,15 @@ internal sealed class Workspace : Observable, IAsyncDisposable
     public ICommand Reset { get; }
     public ICommand Measure { get; }
 
-    public Workspace() : this(() => new DesktopCapture()) { }
+    public Workspace(bool preview = false) : this(preview ? () => [CaptureTarget.Example] : CaptureCatalog.List,
+        (target, backend) => new NativeCaptureReader(target, backend)) { }
 
-    internal Workspace(Func<DesktopCapture> openDesktop)
+    internal Workspace(Func<CaptureTarget[]> enumerate, Func<CaptureTarget, CaptureBackend, ICaptureReader> open)
     {
-        this.openDesktop = openDesktop;
+        this.enumerate = enumerate;
+        this.open = open;
+        RefreshTargets = ActionCommand(() => ReloadTargets(false));
+        ReloadTargets(false);
         pipeline = new FramePipeline(
             (item, token) => dispatcher.InvokeAsync(() => Present(item), DispatcherPriority.Normal, token).Task,
             (epoch, error) => dispatcher.InvokeAsync(() => Fail(epoch, error)).Task);
@@ -51,29 +54,20 @@ internal sealed class Workspace : Observable, IAsyncDisposable
         {
             generation++;
             paused = !paused;
+            worker?.Reset();
             Status = paused ? "일시 정지" : "다음 화면을 전체 프레임으로 복원합니다.";
         });
         Reset = ActionCommand(Restart);
-        Screen = ActionCommand(() =>
-        {
-            Restart();
-            screen = !screen;
-            desktop?.Dispose();
-            desktop = null;
-            Left = null;
-            receiver.Clear();
-            Full = Sent = Savings = Delay = "—";
-            Received = Tiles = "";
-            SourceName = screen ? "LIVE   /   연결 중" : "SYNTHETIC   /   768 × 432";
-        });
+        Screen = ActionCommand(ToggleCapture);
         timer.Tick += OnTick;
     }
 
     private void Restart()
     {
         generation++;
-        paused = false;
-        Status = "다음 화면을 전체 프레임으로 복원합니다.";
+        if (!screen) paused = false;
+        worker?.Reset();
+        Status = paused ? "일시 정지" : "다음 화면을 전체 프레임으로 복원합니다.";
     }
 
     private void OnTick(object? sender, EventArgs e)
@@ -92,6 +86,7 @@ internal sealed class Workspace : Observable, IAsyncDisposable
     {
         if (epoch != generation || closing) return;
         generation++;
+        worker?.Reset();
         Status = error.Message;
         paused = true;
         Refresh();
@@ -109,21 +104,18 @@ internal sealed class Workspace : Observable, IAsyncDisposable
         {
             if (screen)
             {
-                // Move ownership out of the UI while a native call is in flight.
-                DesktopCapture? handle = desktop ?? openDesktop();
-                desktop = null;
-                try
+                var target = selected ?? throw new InvalidOperationException("캡처 대상을 선택하세요.");
+                worker ??= new CaptureWorker(open);
+                var sample = await worker.ReadAsync(target, method.Backend, lease.Pixels);
+                if (epoch != generation || closing) return false;
+                if (sample.Result != CaptureResult.Frame)
                 {
-                    var target = lease.Pixels;
-                    int result = await Task.Run(() => handle.Read(target));
-                    if (epoch != generation || closing) return false;
-                    name = handle.Name;
-                    if (result < 0) throw new InvalidOperationException("화면을 가져올 수 없습니다.");
-                    desktop = handle;
-                    handle = null;
-                    if (result == 0) return false;
+                    HandleCaptureState(sample);
+                    return false;
                 }
-                finally { handle?.Dispose(); }
+                suspended = false;
+                name = $"LIVE   /   {sample.Backend.ToString().ToUpperInvariant()}   ·   " +
+                    (target.IsWindow ? "WINDOW" : "MONITOR");
             }
             else Scene.Generate(++tick, lease.Pixels);
             var done = waitForPresentation ? new TaskCompletionSource<bool>(
@@ -174,7 +166,7 @@ internal sealed class Workspace : Observable, IAsyncDisposable
         timer.Stop();
         timer.Tick -= OnTick;
         var stopped = pipeline.DisposeAsync().AsTask();
-        try { await Task.WhenAll(pending, stopped); }
-        finally { desktop?.Dispose(); }
+        var released = worker?.DisposeAsync().AsTask() ?? Task.CompletedTask;
+        await Task.WhenAll(pending, stopped, released);
     }
 }

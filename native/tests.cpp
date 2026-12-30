@@ -1,4 +1,5 @@
 #include "tiles.h"
+#include "windows/fit.h"
 #include "jpeg.h"
 #include "history.h"
 #include <algorithm>
@@ -70,7 +71,27 @@ static void codec() {
     std::cout << "PASS  padded JPEG, exact last row, truncated data and geometry\n";
 }
 
+static void orientation() {
+    // Two rows of three pixels, with a fourth padding pixel which must never be sampled.
+    uint8_t input[32]{};
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 3; ++x) input[y * 16 + x * 4] = uint8_t(1 + y * 3 + x);
+    const int expected[][6] = {{1,2,3,4,5,6}, {4,1,5,2,6,3}, {6,5,4,3,2,1}, {3,6,2,5,1,4}};
+    uint8_t output[36]{};
+    for (int turn = 0; turn < 4; ++turn) {
+        require(capture::copy_pixels(input, 3, 2, 16, turn, output, turn % 2 ? 2 : 3, turn % 2 ? 3 : 2));
+        for (int i = 0; i < 6; ++i) require(output[i * 4] == expected[turn][i]);
+    }
+    require(!capture::copy_pixels(input, 3, 2, 11, 0, output, 3, 2));
+    const auto fit = capture::fit(1920, 1200, 768, 432);
+    require(fit.x == 38 && fit.y == 0 && fit.width == 691 && fit.height == 432);
+    require(capture::copy_pixels(input, 3, 2, 16, 0, output, 3, 3));
+    require(output[0] == 1 && output[24] == 0);
+    std::cout << "PASS  four rotations, padded row pitch and aspect ratio\n";
+}
+
 int main() {
+    orientation();
     transactions();
     codec();
     constexpr int w = 103, h = 53, stride = 432;
