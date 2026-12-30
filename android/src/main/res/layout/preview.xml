@@ -46,9 +46,13 @@
             android:textSize="13sp" android:layout_marginTop="3dp" android:textColor="#59E4BF"/>
         <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textSize="14sp" android:layout_marginTop="6dp" android:textColor="#D3E3F2" android:text="@string/ready"/>
-        <Button android:id="@+id/toggle" android:layout_width="match_parent" android:layout_height="56dp"
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <Button android:id="@+id/toggle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp"
             android:layout_marginTop="8dp" android:backgroundTint="#59E4BF" android:textColor="#081B24"
             android:textStyle="bold" android:textSize="16sp" android:text="@string/start"/>
+        <Button android:id="@+id/sendMobile" android:layout_width="0dp" android:layout_weight="1" android:layout_height="56dp"
+            android:layout_marginTop="8dp" android:textSize="15sp" android:text="@string/send_mobile" android:visibility="gone"/>
+        </LinearLayout>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center" android:textSize="12sp" android:layout_marginTop="4dp"
             android:textColor="#ADC0D5" android:text="@string/local_only"/>

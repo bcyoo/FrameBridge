@@ -23,7 +23,9 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
     private volatile PeerLink link;
     private android.widget.EditText host, pin;
     private TextView linkState;
-    private Button connect;
+    private Button connect, sendMobile;
+    private volatile MobileStream mobile;
+    MobileStream sender() { return mobile; }
     private PeerView remote;
     private TileDecoder decoder;
     private static final int NOTICES = 1, PROJECTION = 2;
@@ -43,6 +45,13 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
         host = findViewById(R.id.host);
         pin = findViewById(R.id.pin);
         connect = findViewById(R.id.connect);
+        sendMobile = findViewById(R.id.sendMobile);
+        sendMobile.setOnClickListener(v -> {
+            if (service == null || mobile == null || !active) return;
+            mobile.enable(!mobile.enabled());
+            service.sendTo(mobile.enabled() ? mobile : null);
+            updateSend();
+        });
         linkState = findViewById(R.id.linkState);
         connect.setOnClickListener(v -> {
             if (link != null) { link.close(); return; }
@@ -124,6 +133,7 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
     }
 
     @Override protected void onDestroy() {
+        if (mobile != null) mobile.close();
         if (link != null) link.close();
         link = null;
         super.onDestroy();
@@ -162,6 +172,8 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
             connect.setText(R.string.disconnect);
             linkState.setText(text);
             if (approved) {
+                mobile = new MobileStream(sender);
+                updateSend();
                 pin.setVisibility(View.INVISIBLE);
                 host.setVisibility(View.INVISIBLE);
                 remote.bind(sender);
@@ -177,12 +189,20 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
             if (decoder == null) decoder = new TileDecoder();
             remote.accept(sender, generation, sequence, decoder, data, size);
         } else if (type == PeerLink.END) remote.end(sender, generation);
+        else {
+            MobileStream stream = mobile;
+            if (stream != null) stream.feedback(type, generation, sequence);
+        }
     }
 
     @Override public void ended(PeerLink sender, String message) {
         runOnUiThread(() -> {
             if (link != sender) return;
             link = null;
+            if (mobile != null) mobile.close();
+            mobile = null;
+            if (service != null) service.sendTo(null);
+            updateSend();
             remote.bind(null);
             remote.setVisibility(View.GONE);
             decoder = null;
@@ -250,8 +270,16 @@ public final class PreviewActivity extends Activity implements CaptureService.Li
         }
     }
 
+    private void updateSend() {
+        sendMobile.setVisibility(mobile == null ? View.GONE : View.VISIBLE);
+        sendMobile.setEnabled(active && service != null);
+        sendMobile.setText(mobile != null && mobile.enabled() ? R.string.stop_mobile : R.string.send_mobile);
+    }
+
     @Override public void changed(boolean running, int message, ProjectionSession.Stats info) {
         active = running;
+        if (!active && mobile != null) mobile.enable(false);
+        updateSend();
         if (running) idleMessage = R.string.ready;
         else if (message != R.string.ready) idleMessage = message;
         toggle.setEnabled(!requesting && service != null);

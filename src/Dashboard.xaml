@@ -54,9 +54,9 @@
                 <Border Grid.Column="2" Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="수신 화면" Style="{StaticResource Header}"/>
-                        <TextBlock Text="LOCAL TCP   /   JPEG   →   WriteableBitmap" Style="{StaticResource Tag}" Margin="0,6,0,16"/>
+                        <TextBlock Text="{Binding PanelSource}" Style="{StaticResource Tag}" Margin="0,6,0,16"/>
                         <Image Source="{Binding Right}" Width="496" Height="279" Stretch="Fill"/>
-                        <TextBlock Text="{Binding Received}" Margin="0,14,0,0"/>
+                        <TextBlock Text="{Binding PanelInfo}" Margin="0,14,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>

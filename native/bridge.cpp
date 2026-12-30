@@ -1,6 +1,7 @@
 #include <jni.h>
 #include "history.h"
 #include "jpeg.h"
+#include "mobile.h"
 #include <array>
 #include <cstring>
 
@@ -77,6 +78,29 @@ extern "C" JNIEXPORT void JNICALL Java_lab_frame_NativeFrameBridge_release(JNIEn
     auto* state=reinterpret_cast<History*>(handle);
     stop_history(state);
     destroy_history(state);
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_lab_frame_NativeFrameBridge_encode(
+        JNIEnv* env, jclass, jlong handle, jobject rgba, jint w, jint h, jobject scratch,
+        jobject packet, jint seq, jint base, jlongArray result) {
+    if (w <= 0 || w > 1280 || h <= 0 || h > 1280 || !result || env->GetArrayLength(result) < 1) return -1;
+    auto* state = reinterpret_cast<History*>(handle);
+    uint64_t ticket = 0;
+    int n = fb::mobile::prepare(state, direct(env, rgba, 0, w*h*4), w, h,
+        direct(env, scratch, 0, fb::mobile::bytes), direct(env, packet, 0, fb::mobile::limit),
+        seq, base, ticket);
+    if (n > 0) {
+        jlong out = static_cast<jlong>(ticket);
+        env->SetLongArrayRegion(result, 0, 1, &out);
+        if (!env->ExceptionCheck()) return n;
+    }
+    if (ticket) finish_frame(state, ticket, false);
+    return -1;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_lab_frame_NativeFrameBridge_finish(
+        JNIEnv*, jclass, jlong handle, jlong ticket, jboolean accepted) {
+    return finish_frame(reinterpret_cast<History*>(handle), uint64_t(ticket), accepted == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_lab_frame_NativeFrameBridge_decode(

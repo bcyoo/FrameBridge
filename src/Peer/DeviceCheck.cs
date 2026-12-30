@@ -40,6 +40,8 @@ internal static class DeviceCheck
         var token = timeout.Token;
         int approvals = 0, connected = 0;
         DesktopStream? desktop = null;
+        MobileReceiver? mobile = null;
+        bool colors = false;
         Task window = Task.CompletedTask;
         var server = new PeerServer
         {
@@ -50,7 +52,7 @@ internal static class DeviceCheck
                 if (actual != peer.Code) return false;
                 return ++approvals > 1;
             },
-            Connected = peer =>
+            Connected = async peer =>
             {
                 connected++;
                 if (connected == 2 && mode == "window")
@@ -64,7 +66,19 @@ internal static class DeviceCheck
                     window = System.Windows.Application.Current.Dispatcher.InvokeAsync(
                         () => TestWindow.Send(sender, peer.Lifetime)).Task.Unwrap();
                 }
-                return Task.CompletedTask;
+                if (connected == 2 && mode == "mobile")
+                {
+                    var receiver = mobile = await System.Windows.Application.Current.Dispatcher.InvokeAsync(
+                        () => new MobileReceiver(peer, frame =>
+                        {
+                            if (frame == null || frame.Basis != 0) return;
+                            int red = 330 * Frame.Stride + 100 * 4;
+                            int blue = 330 * Frame.Stride + 650 * 4;
+                            colors |= frame.Pixels[red+2] > 200 && frame.Pixels[red] < 150 &&
+                                      frame.Pixels[blue] > 190 && frame.Pixels[blue+2] < 150;
+                        }));
+                    peer.Receive = receiver.Receive;
+                }
             },
             Disconnected = async () =>
             {
@@ -93,6 +107,9 @@ internal static class DeviceCheck
             if (mode == "window")
                 Check.That(desktop is { Keys: >= 2, Deltas: >= 4 },
                     $"WGC to GLES · full {desktop?.Keys}, partial {desktop?.Deltas}");
+            if (mode == "mobile")
+                Check.That(colors && mobile is { Keys: 2, Deltas: 8, Stops: 2 },
+                    $"Android RGBA to WPF · full {mobile?.Keys}, partial {mobile?.Deltas}, stops {mobile?.Stops}");
             Check.That(passed && connected == 2 && approvals == 3, "Android pin mismatch, decline, approval and fresh session");
         }
         finally

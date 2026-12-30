@@ -58,6 +58,13 @@ final class RgbaFrame implements AutoCloseable {
         return true;
     }
 
+    void offer(MobileStream stream) {
+        if (count == 0 || stream == null || !stream.enabled()) return;
+        ByteBuffer copy = packed.duplicate();
+        copy.clear();
+        stream.offer(copy, width, height);
+    }
+
     @Override public void close() {
         engine.close();
         preview.recycle();

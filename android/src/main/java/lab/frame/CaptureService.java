@@ -49,6 +49,9 @@ public final class CaptureService extends Service implements ProjectionSession.E
         }
 
         void stop() { requestStop(); }
+        void sendTo(MobileStream stream) {
+            if (session != null) session.sendTo(stream);
+        }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());

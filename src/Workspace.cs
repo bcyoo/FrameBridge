@@ -23,7 +23,7 @@ internal sealed partial class Workspace : Observable, IAsyncDisposable
     public string Savings { get; private set; } = "—";
     public string Delay { get; private set; } = "—";
     public ImageSource? Left { get; private set; }
-    public ImageSource Right => receiver.Image;
+    public ImageSource Right => mobileStatus != null && mobile != null ? mobile.Display.Image : receiver.Image;
     public string Tiles { get; private set; } = "";
     public string Received { get; private set; } = "";
     public string SourceName { get; private set; } = "SYNTHETIC   /   768 × 432";

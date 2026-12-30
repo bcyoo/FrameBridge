@@ -38,7 +38,7 @@ internal static class Program
                     app.Shutdown(0);
                     return;
                 }
-                if (args is ["--device-check"] or ["--device-check", "window"])
+                if (args is ["--device-check"] or ["--device-check", "window" or "mobile"])
                 {
                     await DeviceCheck.Run(args.Length == 2 ? args[1] : "pair");
                     app.Shutdown(0);

@@ -35,10 +35,40 @@ final class PeerChecks {
             confirm();
             await(() -> label(R.id.linkState).startsWith("TLS"), 8000, "Reconnect");
             if ("window".equals(options.getString("mode"))) verifyWindow();
+            else if ("mobile".equals(options.getString("mode"))) verifyMobile();
             else SystemClock.sleep(400);
         } finally {
             test.runOnMainSync(activity::finishAndRemoveTask);
         }
+    }
+
+    private void verifyMobile() throws Exception {
+        MobileStream stream = activity.sender();
+        TestCard card = new TestCard(activity);
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(768,432,android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        java.nio.ByteBuffer pixels = java.nio.ByteBuffer.allocateDirect(768*432*4);
+        try {
+            for (int i=0; i<10; ++i) {
+                if (i == 0 || i == 5) stream.enable(true);
+                card.paint(canvas, i);
+                pixels.clear();
+                bitmap.copyPixelsToBuffer(pixels);
+                pixels.flip();
+                int before = stream.applied;
+                stream.offer(pixels, 768, 432);
+                await(() -> stream.applied > before, 4500, "Windows frame acknowledgement");
+                if (i == 4) {
+                    stream.enable(false);
+                    SystemClock.sleep(200);
+                }
+            }
+            if (stream.fullCount != 2) throw new AssertionError("Expected two keyframes");
+        } finally {
+            stream.enable(false);
+            bitmap.recycle();
+        }
+        SystemClock.sleep(250);
     }
 
     private void verifyWindow() throws Exception {

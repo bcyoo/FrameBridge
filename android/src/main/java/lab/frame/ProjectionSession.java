@@ -47,6 +47,7 @@ final class ProjectionSession extends MediaProjection.Callback implements
     private final PreviewRenderer renderer = new PreviewRenderer();
     private final AtomicBoolean stopping = new AtomicBoolean();
     private volatile SurfaceHolder target;
+    private volatile MobileStream output;
     private Handler worker;
     private VirtualDisplay display;
     private ImageReader reader;
@@ -91,9 +92,20 @@ final class ProjectionSession extends MediaProjection.Callback implements
         });
     }
 
+    void sendTo(MobileStream sender) {
+        if (stopping.get()) return;
+        output = sender;
+        if (sender != null) worker.post(() -> {
+            if (!stopping.get() && frame != null && output == sender) frame.offer(sender);
+        });
+    }
+
     void stop(int message) {
         if (!stopping.compareAndSet(false, true)) return;
         target = null;
+        MobileStream current = output;
+        output = null;
+        if (current != null) current.enable(false);
         worker.post(() -> release(message));
     }
 
@@ -173,6 +185,7 @@ final class ProjectionSession extends MediaProjection.Callback implements
         if (stopping.get() || source != reader) return;
         try {
             if (!frame.readLatest(source) || stopping.get()) return;
+            frame.offer(output);
             // An unchanged secure preview must not perpetually trigger more captures.
             // Paint once more after a change to clear the previous tile outlines.
             if (frame.regions != 0 || overlayVisible) render();

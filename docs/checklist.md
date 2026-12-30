@@ -61,6 +61,7 @@
 
 ## v0.7 · Android → Windows
 
+- [x] Android 시험 APK의 합성 RGBA → C++ JPEG → Windows WPF에서 전체 2장·부분 8장, 색상 및 중지 2회 대조
 - [ ] 실제 Android 캡처를 Windows에서 수신하고 색상·방향·행 간격 대조
 - [ ] 송신 중지와 서비스 종료 후 지연 프레임 차단, 재동의와 재시작 확인
 

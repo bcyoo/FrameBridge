@@ -9,6 +9,10 @@ internal sealed partial class Workspace
     private TaskCompletionSource<bool>? decision;
     private PeerSession? peer;
     private DesktopStream? desktop;
+    private MobileReceiver? mobile;
+    private string? mobileStatus;
+    public string PanelSource => mobileStatus == null ? "LOCAL TCP   /   JPEG   →   WriteableBitmap" : "ANDROID   /   TLS   →   WriteableBitmap";
+    public string PanelInfo => mobileStatus ?? Received;
     public string SendLabel => desktop?.Enabled == true ? "송신 중지" : "PC 송신";
     public ICommand SendPc { get; private set; } = null!;
     private string pin = "";
@@ -70,8 +74,16 @@ internal sealed partial class Workspace
             {
                 peer = connection;
                 var sender = desktop = new DesktopStream(connection);
+                var incoming = mobile = new MobileReceiver(connection, frame =>
+                {
+                    mobileStatus = frame == null ? null :
+                        $"Android   ·   프레임 {frame.Sequence}   /   영역 {frame.Regions.Length}개";
+                    Refresh();
+                });
                 connection.Receive = (type, epoch, seq, payload) =>
                 {
+                    if (type is PeerSession.Data or PeerSession.End)
+                        return incoming.Receive(type, epoch, seq, payload);
                     sender.Feedback(type, epoch, seq);
                     return Task.CompletedTask;
                 };
@@ -84,6 +96,9 @@ internal sealed partial class Workspace
                 {
                     Decide(false);
                     peer = null;
+                    mobile?.Display.Clear();
+                    mobile = null;
+                    mobileStatus = null;
                     var previous = desktop;
                     desktop = null;
                     LinkStatus = $"다시 연결하려면 Android에 입력   {pin}";

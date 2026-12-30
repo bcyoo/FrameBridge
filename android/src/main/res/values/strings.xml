@@ -11,7 +11,9 @@
     <string name="disconnect">종료</string>
     <string name="link_idle">USB는 기본 주소, Wi-Fi는 PC의 사설 주소를 사용하세요.</string>
     <string name="notice_title">FrameBridge · 화면 캡처 중</string>
-    <string name="local_only">현재 기기에서만 처리하며 저장하거나 전송하지 않습니다.</string>
+    <string name="local_only">캡처와 PC 송신을 따로 켭니다. 전송 전 공유할 화면을 확인하세요.</string>
+    <string name="send_mobile">PC로 보내기</string>
+    <string name="stop_mobile">PC 송신 중지</string>
     <string name="start">화면 캡처 시작</string>
     <string name="stop">캡처 중지</string>
     <string name="ready">합성 화면을 탭하면 일시 정지하거나 다시 재생합니다.</string>
